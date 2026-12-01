@@ -34,7 +34,7 @@ Verify in **Table Editor** that every table shows "RLS enabled".
 - Redirect URLs (add all, with the wildcard so `?next=` paths work):
   - `http://localhost:3000/**`
   - `https://<your-app>.vercel.app/**` (your production URL)
-  - `https://*-<your-team>.vercel.app/**` if you want preview deployments to sign in
+  - `https://*-sogalabhis-projects.vercel.app/**` if you want preview deployments to sign in
   - your custom domain with `/**` if you add one
 
 **Email** (Authentication > Providers > Email): enable. Email sign-in is magic-link only: the default
@@ -91,3 +91,7 @@ npm run build
 4. On the second account, confirm the first user's UPI is visible only after sharing a group.
 5. Record a settlement from the settle-up screen; confirm suggestions update.
 6. Sign out, confirm app routes redirect to login.
+
+Note: if Supabase ever sends the user to a page other than `/auth/callback` with a `?code=` (it falls back to the
+Site URL when a redirect URL is not on the allow-list), `src/proxy.ts` forwards it to `/auth/callback` so the
+sign-in still completes. Fix the allow-list anyway.

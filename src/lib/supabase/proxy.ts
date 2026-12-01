@@ -2,9 +2,14 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { isPublicPath } from "@/lib/public-paths";
+import { codeRedirectTarget } from "@/lib/auth-code-redirect";
 
 /** Refresh the session cookie and redirect unauthenticated users away from app routes. */
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
+  // A sign-in code that landed on the wrong page (Supabase fell back to the Site URL): finish it at the callback.
+  const toCallback = codeRedirectTarget(request.method, request.nextUrl.pathname, request.nextUrl.search);
+  if (toCallback) return NextResponse.redirect(new URL(toCallback, request.url));
+
   let response = NextResponse.next({ request });
   const supabase = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
     cookies: {
