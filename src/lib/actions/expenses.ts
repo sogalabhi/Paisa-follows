@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fail, logServerError, toUserMessage, type ActionResult } from "@/lib/errors";
 import { expenseInputSchema, uuidSchema } from "@/lib/validation/schemas";
 import { zodFieldErrors } from "@/lib/validation/util";
-import { buildExpenseSplits } from "@/lib/expenses/build";
+import { buildExpenseSplits, resolveExpense } from "@/lib/expenses/build";
 import { verifySplits } from "@/lib/money";
 
 /**
@@ -16,22 +16,23 @@ export async function saveExpense(input: unknown): Promise<ActionResult<{ id: st
   if (!parsed.success) return fail("Please fix the highlighted fields.", zodFieldErrors(parsed.error));
   const e = parsed.data;
 
-  const built = buildExpenseSplits({ amount: e.amount, method: e.method, participants: e.participants });
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return fail("Please sign in again.");
+
+  const r = resolveExpense(e, auth.user.id);
+  const built = buildExpenseSplits({ amount: e.amount, method: r.method, participants: r.participants });
   if (!built.ok) return fail(built.message, { [built.field]: built.message });
-  const problem = verifySplits(e.method, built.amountPaise, built.splits);
+  const problem = verifySplits(r.method, built.amountPaise, built.splits);
   if (problem) {
     logServerError("saveExpense.verify", { message: "PF_SPLIT_METHOD" });
     return fail("The split doesn't look right. Please review it and try again.");
   }
 
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return fail("Please sign in again.");
-
   const splits = built.splits.map((s) => ({ user_id: s.userId, amount_paise: s.amountPaise, input_value: s.inputValue }));
   const common = {
-    p_description: e.description, p_amount_paise: built.amountPaise, p_paid_by: e.paidBy, p_category: e.category,
-    p_expense_date: e.date, p_notes: e.notes ?? null, p_split_method: e.method, p_splits: splits,
+    p_description: e.description, p_amount_paise: built.amountPaise, p_paid_by: r.paidBy, p_category: e.category,
+    p_expense_date: e.date, p_notes: e.notes ?? null, p_split_method: r.dbMethod, p_splits: splits,
   };
 
   let id: string;
@@ -52,6 +53,7 @@ export async function saveExpense(input: unknown): Promise<ActionResult<{ id: st
   }
   revalidatePath(`/groups/${e.groupId}`, "layout");
   revalidatePath("/");
+  revalidatePath("/analytics");
   return { ok: true, data: { id }, message: e.expenseId ? "Expense updated." : "Expense added." };
 }
 
@@ -69,5 +71,6 @@ export async function deleteExpense(groupId: unknown, expenseId: unknown): Promi
   }
   revalidatePath(`/groups/${g.data}`, "layout");
   revalidatePath("/");
+  revalidatePath("/analytics");
   return { ok: true, data: undefined, message: "Expense deleted." };
 }

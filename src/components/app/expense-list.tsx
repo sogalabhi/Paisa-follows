@@ -3,12 +3,13 @@ import type { ExpenseRow, GroupBundle } from "@/lib/data/group";
 import { Money } from "@/components/ui/money";
 import { buttonVariants } from "@/components/ui/button";
 import { DeleteExpense } from "./delete-expense";
-import { CATEGORY_LABELS, SPLIT_METHOD_LABELS, type ExpenseCategory } from "@/lib/validation/schemas";
+import { CATEGORY_LABELS, STORED_SPLIT_LABELS, type ExpenseCategory } from "@/lib/validation/schemas";
 import { bpToPercentString } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 function myPosition(e: ExpenseRow, me: string): { label: string; paise: number; tone: "owe" | "owed" | "neutral" } {
+  if (e.is_personal) return { label: "Only you", paise: 0, tone: "neutral" };
   const share = e.splits.find((s) => s.user_id === me)?.amount_paise ?? 0;
   if (e.paid_by === me) {
     const lent = e.amount_paise - share;
@@ -24,17 +25,21 @@ function inputNote(e: ExpenseRow, s: ExpenseRow["splits"][number]): string {
   return "";
 }
 
-export function ExpenseList({ bundle, viewerId }: { bundle: GroupBundle; viewerId: string }) {
-  const { expenses, names, viewerIsAdmin, group } = bundle;
+export function ExpenseList({
+  bundle, expenses, viewerId, empty,
+}: { bundle: GroupBundle; expenses: ExpenseRow[]; viewerId: string; empty?: React.ReactNode }) {
+  const { names, viewerIsAdmin, group } = bundle;
   const activeIds = new Set(bundle.members.filter((m) => m.status === "active").map((m) => m.userId));
   const name = (id: string) => (id === viewerId ? "You" : (names.get(id) ?? "Someone"));
 
   if (expenses.length === 0) {
     return (
-      <div className="border-y border-border py-8">
-        <p>No expenses yet.</p>
-        <p className="mt-1 text-sm text-muted">Add the first one and Paisa Follows keeps track of who owes whom.</p>
-      </div>
+      empty ?? (
+        <div className="border-y border-border py-8">
+          <p>No expenses yet.</p>
+          <p className="mt-1 text-sm text-muted">Add the first one and Paisa Follows keeps track of who owes whom.</p>
+        </div>
+      )
     );
   }
   return (
@@ -49,7 +54,10 @@ export function ExpenseList({ bundle, viewerId }: { bundle: GroupBundle; viewerI
               <details className="group py-3">
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold">{e.description}</p>
+                    <p className="truncate font-semibold">
+                      {e.description}
+                      {e.is_personal ? <span className="ml-2 rounded-sm border border-border px-1.5 py-0.5 align-middle text-xs font-normal text-muted">Personal</span> : null}
+                    </p>
                     <p className="text-sm text-muted">
                       {name(e.paid_by)} paid <Money paise={e.amount_paise} /> · {formatDate(e.expense_date)}
                     </p>
@@ -61,9 +69,10 @@ export function ExpenseList({ bundle, viewerId }: { bundle: GroupBundle; viewerI
                 </summary>
                 <div className="mt-3 border-t border-border pt-3 text-sm">
                   <p className="text-muted">
-                    {CATEGORY_LABELS[e.category as ExpenseCategory] ?? "Others"} · Split {SPLIT_METHOD_LABELS[e.split_method].toLowerCase()}
+                    {CATEGORY_LABELS[e.category as ExpenseCategory] ?? "Others"} ·{" "}
+                    {e.is_personal ? "Personal, only you can see this" : `Split ${STORED_SPLIT_LABELS[e.split_method].toLowerCase()}`}
                   </p>
-                  <ul className="mt-2 space-y-1">
+                  <ul className={cn("mt-2 space-y-1", e.is_personal && "hidden")}>
                     {e.splits.map((s) => (
                       <li key={s.user_id} className="flex justify-between gap-3">
                         <span>{name(s.user_id)} <span className="text-muted">{inputNote(e, s)}</span></span>
@@ -94,9 +103,6 @@ export function ExpenseList({ bundle, viewerId }: { bundle: GroupBundle; viewerI
           );
         })}
       </ul>
-      {bundle.expenseCount > expenses.length ? (
-        <p className="mt-2 text-sm text-muted">Showing the newest {expenses.length} of {bundle.expenseCount} expenses.</p>
-      ) : null}
     </>
   );
 }

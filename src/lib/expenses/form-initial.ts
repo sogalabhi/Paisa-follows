@@ -6,12 +6,12 @@ import type { ExpenseCategory } from "@/lib/validation/schemas";
 export interface FormMember { userId: string; name: string }
 export interface ExpenseFormInitial {
   description: string; amount: string; paidBy: string; category: ExpenseCategory; date: string; notes: string;
-  method: SplitMethod; selected: Record<string, string>; // userId -> raw input value ("" for equal)
+  method: SplitMethod; personal: boolean; selected: Record<string, string>; // userId -> raw input value ("" for equal)
 }
 
 export function initialFor(members: FormMember[], currentUserId: string, today: string): ExpenseFormInitial {
   return {
-    description: "", amount: "", paidBy: currentUserId, category: "food", date: today, notes: "", method: "equal",
+    description: "", amount: "", paidBy: currentUserId, category: "food", date: today, notes: "", method: "equal", personal: false,
     selected: Object.fromEntries(members.map((m) => [m.userId, ""])),
   };
 }

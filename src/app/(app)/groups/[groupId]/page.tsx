@@ -58,15 +58,24 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
         </dl>
       </section>
 
+      <section aria-label="Your trip spend" className="border-b border-border py-5">
+        <p className="text-sm text-muted">Your {group.group_type === "trip" ? "trip" : "group"} spend</p>
+        <p className="mt-1 text-2xl">
+          <Money paise={bundle.tripSpend.sharedPaise + bundle.tripSpend.personalPaise} />
+        </p>
+        <p className="mt-1 text-sm text-muted">
+          <Money paise={bundle.tripSpend.sharedPaise} /> shared · <Money paise={bundle.tripSpend.personalPaise} /> personal
+        </p>
+      </section>
+
       <div className="flex gap-3 py-5">
         {group.status === "active" ? (
           <Link href={`/groups/${groupId}/expenses/new`} className={cn(buttonVariants(), "flex-1 md:flex-none")}>Add expense</Link>
         ) : null}
         <Link href={`/groups/${groupId}/settle`} className={cn(buttonVariants({ variant: "secondary" }), "flex-1 md:flex-none")}>Settle up</Link>
       </div>
-
-      <SectionTitle>Expenses</SectionTitle>
-      <ExpenseList bundle={bundle} viewerId={user.id} />
+      <SectionTitle>Recent expenses</SectionTitle>
+      <ExpenseList bundle={bundle} expenses={bundle.expenses} viewerId={user.id} />
 
       <SectionTitle>Members and balances</SectionTitle>
       <ul className="divide-y divide-border border-y border-border">

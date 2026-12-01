@@ -44,6 +44,7 @@ export function ExpenseForm({
   const router = useRouter();
   const { toast } = useToast();
   const [pending, start] = useTransition();
+  const [personal, setPersonal] = useState(initial.personal);
   const [method, setMethod] = useState<SplitMethod>(initial.method);
   const [selected, setSelected] = useState<Record<string, string>>(initial.selected);
   const [showNotes, setShowNotes] = useState(initial.notes !== "");
@@ -90,7 +91,10 @@ export function ExpenseForm({
   }
 
   const onSubmit = (v: Scalars) => {
-    const input = { groupId, expenseId, ...v, method, participants };
+    // "Just me": payer and the only participant are the current user (the server enforces this again).
+    const input = personal
+      ? { groupId, expenseId, personal: true, ...v, paidBy: currentUserId, method: "equal" as const, participants: [{ userId: currentUserId }] }
+      : { groupId, expenseId, personal: false, ...v, method, participants };
     const parsed = expenseInputSchema.safeParse(input);
     if (!parsed.success) {
       const errs: Record<string, string> = {};
@@ -98,7 +102,7 @@ export function ExpenseForm({
       setFieldErrors(errs);
       return;
     }
-    if (!preview.ok) {
+    if (!personal && !preview.ok) {
       setFieldErrors({ [preview.field]: preview.message });
       return;
     }
@@ -121,6 +125,19 @@ export function ExpenseForm({
   const inputLabel = method === "percentage" ? "%" : method === "shares" ? "shares" : method === "custom" ? "₹" : "";
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+      <div>
+        <div role="radiogroup" aria-label="Who is this expense for" className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border">
+          {([[false, "Split with group"], [true, "Just me"]] as const).map(([value, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={personal === value} onClick={() => setPersonal(value)}
+              className={cn("h-10 px-2 text-sm", personal === value ? "bg-text text-bg" : "bg-surface text-text hover:bg-surface-alt")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {personal ? (
+          <p className="mt-2 text-sm text-muted">Only you can see this. It counts toward your trip spend and doesn&apos;t change anyone&apos;s balance.</p>
+        ) : null}
+      </div>
       <Field label="Amount (₹)" htmlFor="amount" error={fieldErrors.amount}>
         <Input id="amount" inputMode="decimal" autoComplete="off" autoFocus={!expenseId} placeholder="0.00"
           className="money h-14 text-2xl" {...register("amount")} aria-invalid={!!fieldErrors.amount} />
@@ -128,12 +145,14 @@ export function ExpenseForm({
       <Field label="What was it for?" htmlFor="description" error={fieldErrors.description}>
         <Input id="description" autoComplete="off" placeholder="Dinner at the beach shack" {...register("description")} aria-invalid={!!fieldErrors.description} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Paid by" htmlFor="paidBy" error={fieldErrors.paidBy}>
-          <Select id="paidBy" {...register("paidBy")}>
-            {members.map((m) => <option key={m.userId} value={m.userId}>{m.userId === currentUserId ? "You" : m.name}</option>)}
-          </Select>
-        </Field>
+      <div className={cn("grid gap-3", personal ? "grid-cols-1" : "grid-cols-2")}>
+        {personal ? null : (
+          <Field label="Paid by" htmlFor="paidBy" error={fieldErrors.paidBy}>
+            <Select id="paidBy" {...register("paidBy")}>
+              {members.map((m) => <option key={m.userId} value={m.userId}>{m.userId === currentUserId ? "You" : m.name}</option>)}
+            </Select>
+          </Field>
+        )}
         <Field label="Date" htmlFor="date" error={fieldErrors.date}>
           <Input id="date" type="date" {...register("date")} />
         </Field>
@@ -144,7 +163,7 @@ export function ExpenseForm({
         </Select>
       </Field>
 
-      <fieldset className="border-t border-border pt-5">
+      {personal ? null : <fieldset className="border-t border-border pt-5">
         <legend className="mb-2 text-sm font-semibold">Split</legend>
         <div role="radiogroup" aria-label="Split method" className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4">
           {SPLIT_METHODS.map((m) => (
@@ -189,7 +208,7 @@ export function ExpenseForm({
         {fieldErrors.participants || (amountTyped && !preview.ok && preview.field === "participants") ? (
           <p role="alert" className="mt-2 text-sm text-owe">{fieldErrors.participants ?? (!preview.ok ? preview.message : "")}</p>
         ) : null}
-      </fieldset>
+      </fieldset>}
 
       {showNotes ? (
         <Field label="Notes (optional)" htmlFor="notes" error={fieldErrors.notes}>

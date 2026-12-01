@@ -75,9 +75,15 @@ export const SPLIT_METHOD_LABELS = {
   equal: "Equally", percentage: "By percentage", shares: "By shares", custom: "Exact amounts",
 } as const;
 
+/** Stored split_method values: the four shared methods plus 'personal' (a private, unsplit expense). */
+export type StoredSplitMethod = (typeof SPLIT_METHODS)[number] | "personal";
+export const STORED_SPLIT_LABELS: Record<StoredSplitMethod, string> = { ...SPLIT_METHOD_LABELS, personal: "Personal" };
+
 export const expenseInputSchema = z.object({
   groupId: uuidSchema,
   expenseId: uuidSchema.optional(),
+  /** "Just me": no split. The server forces payer and participant to the signed-in user. */
+  personal: z.boolean().optional(),
   description: z.string().trim().min(1, "Describe what it was for.").max(200, "Keep it under 200 characters."),
   amount: z.string(), // parsed strictly by parseRupees, never as a float
   paidBy: uuidSchema,

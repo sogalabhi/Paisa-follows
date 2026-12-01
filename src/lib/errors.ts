@@ -28,6 +28,7 @@ const PF_MESSAGES: Record<string, string> = {
   LAST_ADMIN: "A group needs at least one admin. Make someone else an admin first.",
   ROLE: "That role isn't valid.",
   FORMER_MEMBER: "This expense involves someone who left the group. Add them back to change it.",
+  PERSONAL: "A personal expense is paid and used by you alone.",
   SAME_PARTY: "The payer and the receiver must be different people.",
   EXCEEDS_OWED: "That's more than the payer currently owes. Refresh and try again.",
 };

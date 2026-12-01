@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { StoredSplitMethod } from "@/lib/validation/schemas";
 
 export interface GroupRow {
   id: string; name: string; description: string | null; avatar_url: string | null;
@@ -14,7 +15,7 @@ export interface MemberRow {
 }
 export interface ExpenseRow {
   id: string; description: string; amount_paise: number; paid_by: string; category: string; expense_date: string;
-  notes: string | null; split_method: "equal" | "percentage" | "shares" | "custom"; created_by: string; created_at: string;
+  notes: string | null; split_method: StoredSplitMethod; is_personal: boolean; created_by: string; created_at: string;
   updated_at: string; updated_by: string | null;
   splits: { user_id: string; amount_paise: number; input_value: number | null }[];
 }
@@ -24,8 +25,9 @@ export interface SettlementRow {
 export interface GroupBundle {
   group: GroupRow;
   members: MemberRow[]; // active first, then removed
-  expenses: ExpenseRow[]; // newest first, capped
-  expenseCount: number;
+  expenses: ExpenseRow[]; // newest first, capped at RECENT_CAP (the full list lives on the history page)
+  expenseCount: number; // shared (non-personal) expenses only: this is the group's own count
+  tripSpend: { sharedPaise: number; personalPaise: number }; // the viewer's own spend in this group
   totalSpentPaise: number;
   settlements: SettlementRow[];
   viewerIsAdmin: boolean;
@@ -33,6 +35,7 @@ export interface GroupBundle {
 }
 
 export const LIST_CAP = 100;
+export const RECENT_CAP = 15;
 
 interface BalanceRpcRow {
   user_id: string; role: "admin" | "member"; status: "active" | "removed";
@@ -48,15 +51,16 @@ export async function loadGroup(supabase: SupabaseClient, groupId: string, viewe
   const { data: group } = await supabase.from("groups").select("*").eq("id", groupId).maybeSingle<GroupRow>();
   if (!group) return null;
 
-  const [bal, mem, exp, expCount, set] = await Promise.all([
+  const [bal, mem, exp, expCount, set, trip] = await Promise.all([
     supabase.rpc("group_balances", { p_group_id: groupId }),
     supabase.from("group_members").select("user_id, profiles(full_name, username, avatar_url)").eq("group_id", groupId),
     supabase.from("expenses").select("*").eq("group_id", groupId).is("deleted_at", null)
-      .order("expense_date", { ascending: false }).order("created_at", { ascending: false }).limit(LIST_CAP),
-    supabase.from("expenses").select("id", { count: "exact", head: true }).eq("group_id", groupId).is("deleted_at", null),
+      .order("expense_date", { ascending: false }).order("created_at", { ascending: false }).limit(RECENT_CAP),
+    supabase.from("expenses").select("id", { count: "exact", head: true }).eq("group_id", groupId).is("deleted_at", null).eq("is_personal", false),
     supabase.from("settlements").select("*").eq("group_id", groupId).order("created_at", { ascending: false }).limit(LIST_CAP),
+    supabase.rpc("my_trip_spend", { p_group_id: groupId }),
   ]);
-  if (bal.error || mem.error || exp.error || set.error) throw new Error("group load failed");
+  if (bal.error || mem.error || exp.error || set.error || trip.error) throw new Error("group load failed");
 
   const expenses = (exp.data ?? []) as Omit<ExpenseRow, "splits">[];
   const ids = expenses.map((e) => e.id);
@@ -98,11 +102,26 @@ export async function loadGroup(supabase: SupabaseClient, groupId: string, viewe
     members,
     expenses: expenses.map((e) => ({ ...e, splits: byExpense.get(e.id) ?? [] })),
     expenseCount: expCount.count ?? 0,
+    tripSpend: tripSpendOf(trip.data),
     totalSpentPaise: members.reduce((a, m) => a + m.paid, 0),
     settlements: (set.data ?? []) as SettlementRow[],
     viewerIsAdmin: members.some((m) => m.userId === viewerId && m.status === "active" && m.role === "admin"),
     names: new Map(members.map((m) => [m.userId, m.fullName])),
   };
+}
+
+function tripSpendOf(data: unknown): GroupBundle["tripSpend"] {
+  const row = (Array.isArray(data) ? data[0] : data) as { shared_paise?: number; personal_paise?: number } | null | undefined;
+  return { sharedPaise: row?.shared_paise ?? 0, personalPaise: row?.personal_paise ?? 0 };
+}
+
+/** One expense with its splits (RLS decides visibility: someone else's personal expense comes back as null). */
+export async function loadExpense(supabase: SupabaseClient, groupId: string, expenseId: string): Promise<ExpenseRow | null> {
+  const { data: e } = await supabase.from("expenses").select("*").eq("id", expenseId).eq("group_id", groupId).is("deleted_at", null).maybeSingle();
+  if (!e) return null;
+  const { data: splits, error } = await supabase.from("expense_splits").select("user_id, amount_paise, input_value").eq("expense_id", expenseId);
+  if (error) throw new Error("expense load failed");
+  return { ...(e as Omit<ExpenseRow, "splits">), splits: (splits ?? []) as ExpenseRow["splits"] };
 }
 
 export interface GroupSummary {

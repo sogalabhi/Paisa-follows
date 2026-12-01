@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireOnboarded } from "@/lib/auth";
-import { loadGroup } from "@/lib/data/group";
+import { loadExpense, loadGroup } from "@/lib/data/group";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { BackLink } from "@/components/ui/page-header";
 import { ExpenseForm, type ExpenseFormInitial } from "@/components/app/expense-form";
@@ -15,7 +15,7 @@ export default async function EditExpense({ params }: { params: Promise<{ groupI
   const { supabase, user } = await requireOnboarded();
   const bundle = await loadGroup(supabase, groupId, user.id);
   if (!bundle) notFound();
-  const expense = bundle.expenses.find((e) => e.id === expenseId);
+  const expense = await loadExpense(supabase, groupId, expenseId);
   if (!expense) notFound();
 
   const active = bundle.members.filter((m) => m.status === "active");
@@ -41,7 +41,9 @@ export default async function EditExpense({ params }: { params: Promise<{ groupI
   }
 
   const selected: Record<string, string> = {};
-  for (const s of expense.splits) {
+  // a personal expense has no split to show: start the (hidden) group split as "everyone, equally"
+  if (expense.is_personal) for (const m of active) selected[m.userId] = "";
+  else for (const s of expense.splits) {
     const v = s.input_value;
     selected[s.user_id] =
       expense.split_method === "percentage" && v !== null ? bpToPercentString(v)
@@ -51,7 +53,7 @@ export default async function EditExpense({ params }: { params: Promise<{ groupI
   const initial: ExpenseFormInitial = {
     description: expense.description, amount: paiseToInput(expense.amount_paise), paidBy: expense.paid_by,
     category: expense.category as ExpenseFormInitial["category"], date: expense.expense_date, notes: expense.notes ?? "",
-    method: expense.split_method, selected,
+    method: expense.split_method === "personal" ? "equal" : expense.split_method, personal: expense.is_personal, selected,
   };
   const members = active.map((m) => ({ userId: m.userId, name: m.fullName }));
   return (

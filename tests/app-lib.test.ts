@@ -4,7 +4,8 @@ import { GENERIC_ERROR, logServerError, toAuthMessage, toUserMessage } from "@/l
 import { safeNextPath } from "@/lib/safe-redirect";
 import { isPublicPath } from "@/lib/public-paths";
 import { expenseInputSchema, groupSchema, profileSchema, settlementInputSchema } from "@/lib/validation/schemas";
-import { buildExpenseSplits } from "@/lib/expenses/build";
+import { buildExpenseSplits, resolveExpense } from "@/lib/expenses/build";
+import { verifySplits } from "@/lib/money";
 
 const U1 = "11111111-1111-4111-8111-111111111111";
 const U2 = "22222222-2222-4222-8222-222222222222";
@@ -174,5 +175,34 @@ describe("format helpers", () => {
   it("todayIST uses India time", () => {
     expect(todayIST(new Date("2026-12-01T20:00:00Z"))).toBe("2026-12-02"); // 01:30 IST next day
     expect(todayIST(new Date("2026-12-01T10:00:00Z"))).toBe("2026-12-01");
+  });
+});
+
+describe("personal ('Just me') expenses", () => {
+  const base = { paidBy: U2, method: "percentage" as const, participants: [{ userId: U2, value: "50" }, { userId: U1, value: "50" }] };
+  it("shared input passes through untouched", () => {
+    expect(resolveExpense({ ...base, personal: false }, U1)).toEqual({ paidBy: U2, method: "percentage", dbMethod: "percentage", participants: base.participants });
+    expect(resolveExpense(base, U1).dbMethod).toBe("percentage");
+  });
+  it("ignores whatever payer, method and participants the client sent", () => {
+    expect(resolveExpense({ ...base, personal: true }, U1)).toEqual({
+      paidBy: U1, method: "equal", dbMethod: "personal", participants: [{ userId: U1 }],
+    });
+  });
+  it("produces one split for the full amount, valid for the verifier", () => {
+    const r = resolveExpense({ ...base, personal: true }, U1);
+    const built = buildExpenseSplits({ amount: "1,234.50", method: r.method, participants: r.participants });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.splits).toEqual([{ userId: U1, amountPaise: 123450, inputValue: null }]);
+    expect(verifySplits(r.method, built.amountPaise, built.splits)).toBeNull();
+  });
+  it("the input schema accepts the personal flag and rejects non-booleans", () => {
+    const input = { groupId: U1, description: "Souvenir", amount: "10", paidBy: U1, category: "shopping", date: "2026-12-01", method: "equal", participants: [{ userId: U1 }] };
+    expect(expenseInputSchema.safeParse({ ...input, personal: true }).success).toBe(true);
+    expect(expenseInputSchema.safeParse({ ...input, personal: "yes" }).success).toBe(false);
+  });
+  it("PF_PERSONAL maps to a friendly message", () => {
+    expect(toUserMessage({ message: "PF_PERSONAL: a personal expense is paid by you", code: "P0001" })).toMatch(/personal expense/i);
   });
 });

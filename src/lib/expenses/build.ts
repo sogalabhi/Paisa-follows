@@ -62,3 +62,27 @@ export function buildExpenseSplits(input: BuildInput): BuildResult {
   if (!out.ok) return { ok: false, field: out.code === "INVALID_AMOUNT" ? "amount" : "participants", message: out.message };
   return { ok: true, amountPaise: total, splits: out.splits };
 }
+
+export interface ResolveInput {
+  personal?: boolean;
+  paidBy: string;
+  method: SplitMethod;
+  participants: { userId: string; value?: string }[];
+}
+export interface ResolvedExpense {
+  paidBy: string;
+  method: SplitMethod; // method used to compute the split lines
+  dbMethod: SplitMethod | "personal"; // value stored in expenses.split_method
+  participants: { userId: string; value?: string }[];
+}
+
+/**
+ * "Just me" expenses ignore whatever the client sent for payer, method and participants: the payer and
+ * the single participant are the signed-in user, and the split is one equal line for the full amount.
+ */
+export function resolveExpense(input: ResolveInput, currentUserId: string): ResolvedExpense {
+  if (input.personal) {
+    return { paidBy: currentUserId, method: "equal", dbMethod: "personal", participants: [{ userId: currentUserId }] };
+  }
+  return { paidBy: input.paidBy, method: input.method, dbMethod: input.method, participants: input.participants };
+}
