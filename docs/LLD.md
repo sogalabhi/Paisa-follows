@@ -363,7 +363,7 @@ member immediately loses access to the group and everything in it.
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | public | project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | anon (publishable) key; safe in the browser because RLS protects data |
-| `NEXT_PUBLIC_SITE_URL` | public | canonical site URL, used for auth redirect URLs |
+| `NEXT_PUBLIC_SITE_URL` | public | canonical site URL, used for auth redirect URLs. Optional on Vercel: falls back to `VERCEL_PROJECT_PRODUCTION_URL` (production) or `VERCEL_URL` (preview), resolved in `next.config.ts` so it is inlined at build time (`src/lib/site-url.ts`) |
 
 Validated by Zod in `src/lib/env.ts` at import time with a clear multi-line message. No service-role
 key exists anywhere in Phase 1; every privileged operation is a `security definer` function with

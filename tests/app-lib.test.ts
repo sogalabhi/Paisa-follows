@@ -27,6 +27,19 @@ describe("env", () => {
     expect(msg).toContain(".env.example");
     expect(msg).not.toContain(secret);
   });
+  it("falls back to the Vercel URLs when NEXT_PUBLIC_SITE_URL is not set", () => {
+    const base = { NEXT_PUBLIC_SUPABASE_URL: good.NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY: good.NEXT_PUBLIC_SUPABASE_ANON_KEY };
+    const vercel = { VERCEL_PROJECT_PRODUCTION_URL: "paisa.example.app", VERCEL_URL: "paisa-git-x-me.vercel.app" };
+    expect(parseEnv({ ...base, ...vercel, VERCEL_ENV: "production" }).NEXT_PUBLIC_SITE_URL).toBe("https://paisa.example.app");
+    expect(parseEnv({ ...base, ...vercel, VERCEL_ENV: "preview" }).NEXT_PUBLIC_SITE_URL).toBe("https://paisa-git-x-me.vercel.app");
+    expect(parseEnv({ ...base, VERCEL_URL: "only-preview.vercel.app" }).NEXT_PUBLIC_SITE_URL).toBe("https://only-preview.vercel.app");
+    expect(parseEnv({ ...base, VERCEL_PROJECT_PRODUCTION_URL: "https://with-scheme.app/" }).NEXT_PUBLIC_SITE_URL).toBe("https://with-scheme.app");
+    expect(() => parseEnv({ ...base, VERCEL_URL: "" })).toThrow(/NEXT_PUBLIC_SITE_URL: is missing/);
+  });
+  it("the explicit NEXT_PUBLIC_SITE_URL overrides the Vercel fallback", () => {
+    expect(parseEnv({ ...good, NEXT_PUBLIC_SITE_URL: "https://custom.example", VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "other.app" }).NEXT_PUBLIC_SITE_URL)
+      .toBe("https://custom.example");
+  });
   it("rejects empty and missing", () => {
     expect(() => parseEnv({})).toThrow(/NEXT_PUBLIC_SITE_URL/);
     expect(() => parseEnv({ ...good, NEXT_PUBLIC_SITE_URL: "" })).toThrow();

@@ -72,8 +72,11 @@ npm run build
 ## 6. Deploy on Vercel
 
 1. Push the repo to GitHub, then Vercel > Add New > Project > import it. Framework: Next.js (auto).
-2. Add the three environment variables (Production and Preview). Set `NEXT_PUBLIC_SITE_URL` to the
-   production URL.
+2. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Production and Preview).
+   `NEXT_PUBLIC_SITE_URL` is optional on Vercel: if unset, the app uses `https://$VERCEL_PROJECT_PRODUCTION_URL`
+   in production and `https://$VERCEL_URL` in previews (leave "Automatically expose System Environment
+   Variables" on in Project Settings > Environment Variables). Set it explicitly to override, for example when
+   you use a custom domain. The value is resolved at build time, so redeploy after changing it.
 3. Deploy. Then add the production URL's `/auth/callback` to Supabase redirect URLs and set the
    Supabase Site URL to the production URL.
 
