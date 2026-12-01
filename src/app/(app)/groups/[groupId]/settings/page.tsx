@@ -1,0 +1,77 @@
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { requireOnboarded } from "@/lib/auth";
+import { loadGroup } from "@/lib/data/group";
+import { uuidSchema } from "@/lib/validation/schemas";
+import { BackLink, SectionTitle } from "@/components/ui/page-header";
+import { GroupForm } from "@/components/app/group-form";
+import { AddMember, MemberActions } from "@/components/app/member-tools";
+import { Avatar } from "@/components/ui/avatar";
+
+export const metadata: Metadata = { title: "Group settings" };
+
+export default async function GroupSettings({ params }: { params: Promise<{ groupId: string }> }) {
+  const { groupId } = await params;
+  if (!uuidSchema.safeParse(groupId).success) notFound();
+  const { supabase, user } = await requireOnboarded();
+  const bundle = await loadGroup(supabase, groupId, user.id);
+  if (!bundle) notFound();
+  const { group, members, viewerIsAdmin } = bundle;
+  const active = members.filter((m) => m.status === "active");
+  const former = members.filter((m) => m.status === "removed");
+
+  return (
+    <div className="max-w-md">
+      <BackLink href={`/groups/${groupId}`} label={group.name} />
+      <h1 className="mb-2 mt-2 text-2xl font-semibold">Group settings</h1>
+
+      {viewerIsAdmin ? (
+        <GroupForm
+          groupId={groupId}
+          initial={{
+            name: group.name, groupType: group.group_type, description: group.description ?? "",
+            startDate: group.start_date ?? "", endDate: group.end_date ?? "", photosAlbumUrl: group.photos_album_url ?? "",
+          }}
+        />
+      ) : (
+        <p className="text-sm text-muted">Only group admins can edit group details and add members.</p>
+      )}
+
+      <SectionTitle>Members</SectionTitle>
+      <ul className="divide-y divide-border border-y border-border">
+        {active.map((m) => (
+          <li key={m.userId} className="py-3">
+            <div className="flex items-center gap-3">
+              <Avatar name={m.fullName} url={m.avatarUrl} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate">{m.userId === user.id ? `${m.fullName} (you)` : m.fullName}</p>
+                <p className="truncate text-sm text-muted">@{m.username} · {m.role === "admin" ? "Admin" : "Member"}</p>
+              </div>
+            </div>
+            <div className="mt-2 flex justify-end">
+              <MemberActions
+                groupId={groupId} userId={m.userId} name={m.fullName} role={m.role} net={m.net}
+                viewerIsAdmin={viewerIsAdmin} isSelf={m.userId === user.id}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+      {former.length ? (
+        <>
+          <SectionTitle>Former members</SectionTitle>
+          <ul className="divide-y divide-border border-y border-border text-sm text-muted">
+            {former.map((m) => <li key={m.userId} className="py-2.5">{m.fullName}</li>)}
+          </ul>
+          <p className="mt-2 text-sm text-muted">Their past expenses and settlements stay in the history.</p>
+        </>
+      ) : null}
+
+      {viewerIsAdmin ? (
+        <div className="mt-8">
+          <AddMember groupId={groupId} />
+        </div>
+      ) : null}
+    </div>
+  );
+}

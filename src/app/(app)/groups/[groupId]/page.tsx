@@ -1,0 +1,85 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Settings } from "lucide-react";
+import { requireOnboarded } from "@/lib/auth";
+import { loadGroup } from "@/lib/data/group";
+import { uuidSchema, GROUP_TYPE_LABELS } from "@/lib/validation/schemas";
+import { BackLink, SectionTitle } from "@/components/ui/page-header";
+import { Money, toneOf } from "@/components/ui/money";
+import { Avatar } from "@/components/ui/avatar";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
+
+
+export const metadata: Metadata = { title: "Group" };
+
+export default async function GroupPage({ params }: { params: Promise<{ groupId: string }> }) {
+  const { groupId } = await params;
+  if (!uuidSchema.safeParse(groupId).success) notFound();
+  const { supabase, user } = await requireOnboarded();
+  const bundle = await loadGroup(supabase, groupId, user.id);
+  if (!bundle) notFound();
+  const { group, members } = bundle;
+  const me = members.find((m) => m.userId === user.id);
+  const myNet = me?.net ?? 0;
+  const active = members.filter((m) => m.status === "active");
+  const former = members.filter((m) => m.status === "removed");
+
+  return (
+    <div>
+      <BackLink href="/" label="Groups" />
+      <div className="mt-2 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl font-semibold">{group.name}</h1>
+          <p className="text-sm text-muted">
+            {GROUP_TYPE_LABELS[group.group_type]} · {active.length} {active.length === 1 ? "member" : "members"}
+            {group.status === "archived" ? " · Archived" : ""}
+          </p>
+        </div>
+        <Link href={`/groups/${groupId}/settings`} aria-label="Group settings" className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}>
+          <Settings size={20} aria-hidden />
+        </Link>
+      </div>
+
+      <section aria-label="Your balance" className="border-b border-border py-6">
+        <p className="text-4xl">
+          {myNet === 0 ? "You're settled up" : myNet < 0 ? (
+            <>You owe <Money paise={-myNet} tone="owe" hideZeroPaise /></>
+          ) : (
+            <>You&apos;re owed <Money paise={myNet} tone="owed" hideZeroPaise /></>
+          )}
+        </p>
+        <dl className="mt-4 flex gap-8 text-sm">
+          <div><dt className="text-muted">Total spent</dt><dd><Money paise={bundle.totalSpentPaise} /></dd></div>
+          <div><dt className="text-muted">Expenses</dt><dd className="money">{bundle.expenseCount}</dd></div>
+        </dl>
+      </section>
+
+      <SectionTitle>Members and balances</SectionTitle>
+      <ul className="divide-y divide-border border-y border-border">
+        {active.map((m) => (
+          <li key={m.userId} className="flex items-center gap-3 py-3">
+            <Avatar name={m.fullName} url={m.avatarUrl} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate">
+                {m.userId === user.id ? "You" : m.fullName}
+                {m.role === "admin" ? <span className="ml-2 text-xs text-muted">Admin</span> : null}
+              </p>
+              <p className="text-xs text-muted">
+                Paid <Money paise={m.paid} /> · Share <Money paise={m.owed} />
+              </p>
+            </div>
+            <div className="text-right">
+              <Money paise={m.net} tone={toneOf(m.net)} plusSign />
+              <p className="text-xs text-muted">{m.net < 0 ? "owes" : m.net > 0 ? "is owed" : "settled"}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {former.length ? (
+        <p className="mt-3 text-sm text-muted">Former members: {former.map((m) => m.fullName).join(", ")}</p>
+      ) : null}
+    </div>
+  );
+}
