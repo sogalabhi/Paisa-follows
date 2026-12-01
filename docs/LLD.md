@@ -40,7 +40,7 @@ src/
     errors.ts                 Error mapping: DB/Auth errors -> friendly messages (never leaks SQL)
     env.ts                    Zod-validated environment variables (fail fast)
     actions/                  Server actions (the only place the app writes data)
-  middleware.ts (or proxy.ts) Session refresh + route protection
+  proxy.ts                    Session refresh + route protection (Next 16 renamed middleware.ts to proxy.ts)
 tests/                        Vitest: unit tests (money, validators) and pglite database tests
 ```
 
@@ -155,7 +155,7 @@ Index: unique on `username`; `profiles_username_prefix` on `lower(username) text
 |---|---|---|
 | user_id | uuid | PK, FK `profiles(id)` on delete cascade |
 | phone | text | NULL; `phone ~ '^\+91[6-9][0-9]{9}$'` |
-| upi_id | text | NULL; `upi_id ~ '^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$'` |
+| upi_id | text | NULL; handle `[a-zA-Z0-9._-]` of length 2..256, `@`, then 2..64 letters. Implemented as regex `^[a-zA-Z0-9._-]+@[a-zA-Z]{2,64}$` plus `char_length(split_part(upi_id,'@',1)) between 2 and 256`, because Postgres regex repetition counts are capped at 255 |
 | created_at, updated_at | timestamptz | |
 
 ### `groups`
@@ -295,6 +295,10 @@ would alter the balance of someone whose balance was frozen at 0 on removal. Re-
 5. Group row locked, then payer's current net computed. Payer must currently owe (net < 0) and
    `amount <= -net` (`PF_EXCEEDS_OWED`). The payee's position is deliberately not checked.
 6. Insert. Settlements never touch expenses.
+
+Known caveat: the rule is checked when a settlement is recorded. Deleting or editing an expense later can
+make an earlier settlement look like an overpayment (the payer's net becomes positive). Totals still sum to 0
+and suggestions stay correct; the payer is simply shown as owed. Settlements cannot be voided in Phase 1.
 
 ## 9. User search (`search_users`)
 
