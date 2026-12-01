@@ -580,3 +580,30 @@ Vercel function that was probably far from Supabase.
   so a not-found page (for example someone else's personal expense) is shown with status 200 and `noindex`, not 404.
   Documented Next.js behaviour; the pages are behind login so there is nothing to index.
 
+
+## 23. Group invite links
+
+**Data.** `group_invites` (migration `20261201000700_group_invites.sql`): one row per group (`group_id` pk), `token` (unique, 43-char base64url from two `gen_random_uuid()` values, about 244 bits; core Postgres only, so it behaves the same on Supabase and PGlite), `enabled`, `created_by`, `created_at`, `rotated_at`. RLS: select for admins of that group only. No write policies or grants, and `anon` has no grant at all. The token is not a column of `groups`, so no select or embed on `groups` or `group_members` can return it. The app never queries the table directly; it reads the token through `get_or_create_group_invite`.
+
+**RPCs** (all `security definer`, `search_path = ''`, revoked from public/anon/authenticated, then granted):
+
+| RPC | Who | Notes |
+| --- | --- | --- |
+| `get_or_create_group_invite(gid)` | group admin | returns `(token, enabled)`; creates enabled on first call |
+| `reset_group_invite(gid)` | group admin | new token, old link dies; `created_by` becomes the resetting admin ("invited by") |
+| `set_group_invite_enabled(gid, bool)` | group admin | keeps the token |
+| `preview_group_invite(token)` | anon + authenticated | always one row: `valid`, group name, type, active member count, inviter first name, `already_member`. Unknown, malformed, switched-off or archived is one identical row (`valid = false`, rest null). No ids are returned and tokens cannot be guessed, so it cannot enumerate groups |
+| `join_group_via_invite(token)` | authenticated, onboarded | returns group id. Active member: no-op success. Removed member: same row reactivated as `member` (history and balances untouched; their net was 0 when they left). New: inserted as `member` with `added_by` = link creator |
+
+Errors: `PF_INVITE_INVALID` (join with an unknown, off or archived link; deliberately one message), `PF_INVITE_LIMIT`, plus `PF_AUTH`, `PF_NOT_ONBOARDED`, `PF_FORBIDDEN`.
+
+**Abuse guard.** A user can join at most 20 groups per rolling hour (counted from `group_members.joined_at`, any route); the 21st gets `PF_INVITE_LIMIT`. Joining a group you are already in is not counted. Preview has no rate limit; it relies on the token's entropy.
+
+**Flow.** `/invite/[token]` is public (`isPublicPath`, `proxyDecision`).
+- Signed out: the page shows name, type, size and inviter, and "Sign in to join" linking to `/login?next=/invite/<token>`. `next` survives the magic-link email, the Google round trip and `/auth/callback` (all use `safeNextPath`), and the stray-`?code=` forwarder (it keeps the path as `next`).
+- Fallback cookie `pf_invite` (token only; httpOnly, secure in production, sameSite lax, 7 days): the proxy sets it on a signed-out visit to a well-formed invite URL. If `next` was lost, a signed-in request for `/` with the cookie is redirected once to `/invite/<token>` and the cookie is cleared. Router prefetches never consume it. A signed-in visit to any `/invite/*` clears it; joining, "Not now" and an invalid link clear it too.
+- Onboarding: a signed-in user without a profile is sent to `/onboarding?next=/invite/<token>`; `ProfileForm` returns to `next` (any same-site path) after saving.
+- Signed in: a confirmation screen with "Join group" and "Not now". Joining is the server action `joinViaInvite` (POST), never a GET side effect, so link-preview crawlers and prefetch cannot join anyone. Success shows the toast "You joined <group>" on the group page. Already a member: "You're already in this group" and "Open group" (the same idempotent action, since preview deliberately returns no group id).
+- Metadata: `robots: noindex, nofollow`, `referrer: no-referrer`, and no group details anywhere in metadata or OG tags.
+
+**Settings (admins).** The "Invite link" section streams in separately (Suspense): URL from `NEXT_PUBLIC_SITE_URL`, Copy ("Copied"), Share (Web Share API, else `https://wa.me/?text=...`), on/off switch, and Reset link behind a confirmation sheet. Opening settings as an admin creates the (enabled) link if the group has none.
