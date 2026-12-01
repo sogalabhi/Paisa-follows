@@ -509,7 +509,7 @@ describe("my_group_summaries", () => {
 });
 
 describe("search_users", () => {
-  let u: string[] = [];
+  const u: string[] = [];
   beforeAll(async () => {
     u.push(await t.createUser("sam.one@mail.com", "Samir Khan", "samir_k"));
     u.push(await t.createUser("sam.two@mail.com", "Sameera Rao", "sam_r"));
