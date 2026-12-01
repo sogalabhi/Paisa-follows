@@ -206,3 +206,11 @@ describe("personal ('Just me') expenses", () => {
     expect(toUserMessage({ message: "PF_PERSONAL: a personal expense is paid by you", code: "P0001" })).toMatch(/personal expense/i);
   });
 });
+
+describe("profile save errors", () => {
+  it("map to friendly messages", () => {
+    expect(toUserMessage({ message: "PF_USERNAME_TAKEN: that username is taken", code: "P0001" })).toBe("That username is taken. Try another.");
+    expect(toUserMessage({ message: "PF_PROFILE_SAVE: profile was not saved", code: "P0001" })).toMatch(/couldn't save your profile/i);
+    expect(toUserMessage({ message: "PF_USERNAME_INVALID: x", code: "P0001" })).toMatch(/3 to 20/);
+  });
+});

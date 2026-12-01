@@ -312,6 +312,7 @@ in the app.
 | `group_balances(gid)` | members only; rows (user_id, role, status, paid, owed, sent, received, net) for every membership row incl. removed |
 | `my_group_summaries()` | caller's groups with member count and caller's net |
 | `search_users(q, gid default null)` | see 9 |
+| `save_my_profile(full_name, username, upi_id, phone)` | upserts the caller's own `profiles` row (id from `auth.uid()`, so users whose auth row predates the profile trigger can still onboard) and their payment details in one transaction; `PF_USERNAME_TAKEN`, `PF_USERNAME_INVALID`, `PF_PROFILE_INVALID`, `PF_PROFILE_SAVE` (0 rows affected is an error). The migration also backfills profiles for any `auth.users` without one |
 | `my_trip_spend(gid)` | members only; (shared_paise, personal_paise) for the caller |
 | `search_expenses(gid, scope, q, from, to, category, paid_by, participant, min, max, method, sort, limit, offset)` | members only; jsonb `{total, shared_paise, rows[]}`; see 18 |
 | `group_analytics(gid, from, to, category, member)` | members only; jsonb; shared expenses only; see 19 |

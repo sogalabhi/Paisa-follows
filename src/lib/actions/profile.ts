@@ -13,29 +13,16 @@ export async function saveProfile(input: unknown): Promise<ActionResult> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) return fail("Please sign in again.");
-  const uid = data.user.id;
 
-  const { error } = await supabase.from("profiles").update({ full_name: fullName, username }).eq("id", uid);
+  // One transaction in the database: creates the profile row if it is missing, then the payment details.
+  const { error } = await supabase.rpc("save_my_profile", {
+    p_full_name: fullName, p_username: username, p_upi_id: upiId ?? null, p_phone: phone ?? null,
+  });
   if (error) {
-    logServerError("saveProfile.profile", error);
+    logServerError("saveProfile", error);
     const msg = toUserMessage(error);
-    return fail(msg, msg.includes("username") ? { username: msg } : undefined);
-  }
-
-  if (upiId || phone) {
-    const { error: e2 } = await supabase
-      .from("profile_payment_details")
-      .upsert({ user_id: uid, upi_id: upiId ?? null, phone: phone ?? null }, { onConflict: "user_id" });
-    if (e2) {
-      logServerError("saveProfile.payment", e2);
-      return fail(toUserMessage(e2));
-    }
-  } else {
-    const { error: e3 } = await supabase.from("profile_payment_details").delete().eq("user_id", uid);
-    if (e3) {
-      logServerError("saveProfile.payment.delete", e3);
-      return fail(toUserMessage(e3));
-    }
+    const isUsername = /^PF_USERNAME_/.test(typeof error.message === "string" ? error.message : "");
+    return fail(msg, isUsername ? { username: msg } : undefined);
   }
   revalidatePath("/", "layout");
   return { ok: true, data: undefined, message: "Profile saved." };
