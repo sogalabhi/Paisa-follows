@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session";
 import { fail, logServerError, toUserMessage, type ActionResult } from "@/lib/errors";
 import { expenseInputSchema, uuidSchema } from "@/lib/validation/schemas";
 import { zodFieldErrors } from "@/lib/validation/util";
@@ -17,10 +18,10 @@ export async function saveExpense(input: unknown): Promise<ActionResult<{ id: st
   const e = parsed.data;
 
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return fail("Please sign in again.");
+  const user = await getSessionUser(supabase);
+  if (!user) return fail("Please sign in again.");
 
-  const r = resolveExpense(e, auth.user.id);
+  const r = resolveExpense(e, user.id);
   const built = buildExpenseSplits({ amount: e.amount, method: r.method, participants: r.participants });
   if (!built.ok) return fail(built.message, { [built.field]: built.message });
   const problem = verifySplits(r.method, built.amountPaise, built.splits);
@@ -62,8 +63,8 @@ export async function deleteExpense(groupId: unknown, expenseId: unknown): Promi
   const x = uuidSchema.safeParse(expenseId);
   if (!g.success || !x.success) return fail("That expense wasn't found.");
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return fail("Please sign in again.");
+  const user = await getSessionUser(supabase);
+  if (!user) return fail("Please sign in again.");
   const { error } = await supabase.rpc("delete_expense", { p_expense_id: x.data });
   if (error) {
     logServerError("deleteExpense", error);

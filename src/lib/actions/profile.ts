@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session";
 import { fail, logServerError, toUserMessage, type ActionResult } from "@/lib/errors";
 import { profileSchema } from "@/lib/validation/schemas";
 import { zodFieldErrors } from "@/lib/validation/util";
@@ -11,8 +12,8 @@ export async function saveProfile(input: unknown): Promise<ActionResult> {
   const { fullName, username, upiId, phone } = parsed.data;
 
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) return fail("Please sign in again.");
+  const user = await getSessionUser(supabase);
+  if (!user) return fail("Please sign in again.");
 
   // One transaction in the database: creates the profile row if it is missing, then the payment details.
   const { error } = await supabase.rpc("save_my_profile", {

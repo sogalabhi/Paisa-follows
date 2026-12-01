@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { requireOnboarded } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { Money, toneOf } from "@/components/ui/money";
 import { buttonVariants } from "@/components/ui/button";
 import { GROUP_TYPE_LABELS } from "@/lib/validation/schemas";
@@ -9,7 +9,7 @@ import { logServerError } from "@/lib/errors";
 import { cn } from "@/lib/cn";
 
 export default async function Home() {
-  const { supabase } = await requireOnboarded();
+  const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("my_group_summaries");
   if (error) logServerError("home.summaries", error);
   const groups = (data ?? []) as GroupSummary[];

@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session";
 import { fail, logServerError, toUserMessage, type ActionResult } from "@/lib/errors";
 import { settlementInputSchema } from "@/lib/validation/schemas";
 import { zodFieldErrors } from "@/lib/validation/util";
@@ -15,8 +16,8 @@ export async function recordSettlement(input: unknown): Promise<ActionResult<{ i
   if (s.paidBy === s.paidTo) return fail("The payer and the receiver must be different people.");
 
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return fail("Please sign in again.");
+  const user = await getSessionUser(supabase);
+  if (!user) return fail("Please sign in again.");
 
   const { data, error } = await supabase.rpc("record_settlement", {
     p_group_id: s.groupId, p_paid_by: s.paidBy, p_paid_to: s.paidTo, p_amount_paise: s.amountPaise,

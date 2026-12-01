@@ -398,8 +398,10 @@ member immediately loses access to the group and everything in it.
   `requireOnboarded()`, not in the proxy, to avoid a database query on every request. `/login`, `/auth/callback` are public.
 - `/auth/callback?code=...&next=...` calls `exchangeCodeForSession`. `next` is accepted only if it
   starts with a single `/` (open-redirect guard).
-- Server code uses `supabase.auth.getUser()` (verified against the Auth server), never `getSession()`
-  for authorisation decisions.
+- Server code (proxy, `requireUser`, server actions, route handlers) identifies the caller with
+  `supabase.auth.getClaims()` through `getSessionUser` (`src/lib/supabase/session.ts`), never `getSession()`.
+  See section 22 for what that does and does not guarantee. `getUser()` is used only where fresh account data is
+  wanted (the email on the profile page).
 - Email auth: magic link only. `signInWithOtp` sends the link; it lands on the callback, which exchanges the
   PKCE code for a session (so it must be opened in the same browser). The login screen shows "Check your
   email" with a Resend button (disabled for 60 s) and "Use a different email". There is no code entry and no
@@ -548,3 +550,33 @@ Capped at 20,000 rows (fetched 1,000 at a time).
 `not-found.tsx` (also for groups or expenses the viewer cannot read, so existence is not leaked), `error.tsx`
 (route-level boundary: Try again / Back to Groups, shows only the digest, never the message) and `global-error.tsx`
 (replaces the root layout, inline styles). All use the cream theme and link back to Groups.
+
+## 22. Performance (navigation latency)
+
+Production navigations took 5 to 6 seconds because every request made many sequential network round trips, from a
+Vercel function that was probably far from Supabase.
+
+- **Region.** `vercel.json` pins functions to `bom1` (Mumbai). The Vercel region should be the one closest to the
+  Supabase project (ap-south-1 for a Mumbai project); change both together.
+- **Auth check without a round trip.** The proxy and `requireUser` call `getClaims()`. With asymmetric JWT signing
+  keys it verifies the token's signature and expiry locally against the cached JWKS and refreshes a token that is about
+  to expire; with the legacy shared secret supabase-js silently falls back to asking the Auth server (the old cost, never
+  less safe). Trade-off: a session that was revoked server-side (signed out on another device) stays valid here until
+  its access token expires (default 1 hour), whereas `getUser()` noticed immediately. This is acceptable because
+  nothing in the app is more sensitive than the data RLS already protects: every query and RPC is executed by
+  Postgres/PostgREST, which verifies the JWT itself and applies `auth.uid()`, so a forged or expired token cannot read
+  or write anything, whatever the app thinks. `userFromClaims` additionally rejects anonymous users, other roles and a
+  malformed subject. The redirect rules are the pure `proxyDecision` (tested).
+- **No chains.** The `(app)` layout checks onboarding (one profile read) while the page runs its own queries at the same
+  time; pages use `requireUser` (claims only) so they do not wait for the profile. Both calls are wrapped in React
+  `cache()`, so layout and page share one check per request. Within pages, independent reads use `Promise.all`:
+  `loadGroup` reads the group, balances, members, recent expenses, count, settlements and trip spend together, then splits and payment
+  details together (2 round trips instead of 6). Pages that need a group plus something else (history, group analytics, edit expense,
+  overall analytics) fetch both at once; a non-member's failing RPC is ignored once the group row turns out to be
+  missing, so the result is still the not-found page.
+- **Prefetch.** All internal links are `next/link` with default prefetching; the only raw anchor is the `upi:` link.
+  Nothing is `force-dynamic`. Pages that read the session are necessarily dynamic.
+- **Status codes.** Because routes now have `loading.tsx`, the response status is sent before the page's data is known,
+  so a not-found page (for example someone else's personal expense) is shown with status 200 and `noindex`, not 404.
+  Documented Next.js behaviour; the pages are behind login so there is nothing to index.
+

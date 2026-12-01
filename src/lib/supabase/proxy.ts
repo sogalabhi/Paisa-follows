@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
-import { isPublicPath } from "@/lib/public-paths";
+import { proxyDecision } from "@/lib/proxy-decision";
+import { getSessionUser } from "@/lib/supabase/session";
 import { codeRedirectTarget } from "@/lib/auth-code-redirect";
 
 /** Refresh the session cookie and redirect unauthenticated users away from app routes. */
@@ -22,22 +23,16 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     },
   });
 
-  // getUser() validates the token with the Auth server (getSession() would trust the cookie).
-  const { data } = await supabase.auth.getUser();
+  // Verified from the JWT (locally, with asymmetric signing keys); also refreshes a token that is about to expire.
+  const user = await getSessionUser(supabase);
   const { pathname, search } = request.nextUrl;
+  const decision = proxyDecision({ pathname, search, signedIn: !!user });
+  if (decision.kind === "next") return response;
 
-  const redirect = (to: string, query?: Record<string, string>) => {
-    const url = request.nextUrl.clone();
-    url.pathname = to;
-    url.search = query ? `?${new URLSearchParams(query).toString()}` : "";
-    const res = NextResponse.redirect(url);
-    for (const c of response.cookies.getAll()) res.cookies.set(c);
-    return res;
-  };
-
-  if (!data.user && !isPublicPath(pathname)) {
-    return redirect("/login", pathname === "/" ? undefined : { next: `${pathname}${search}` });
-  }
-  if (data.user && pathname === "/login") return redirect("/");
-  return response;
+  const url = request.nextUrl.clone();
+  url.pathname = decision.to;
+  url.search = decision.query ? `?${new URLSearchParams(decision.query).toString()}` : "";
+  const res = NextResponse.redirect(url);
+  for (const c of response.cookies.getAll()) res.cookies.set(c);
+  return res;
 }

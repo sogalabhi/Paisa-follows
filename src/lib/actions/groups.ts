@@ -2,14 +2,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session";
 import { fail, logServerError, toUserMessage, type ActionResult } from "@/lib/errors";
 import { groupSchema, uuidSchema } from "@/lib/validation/schemas";
 import { zodFieldErrors } from "@/lib/validation/util";
 
 async function authed() {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  return { supabase, user: data.user };
+  const user = await getSessionUser(supabase);
+  return { supabase, user };
 }
 
 export async function createGroup(input: unknown): Promise<ActionResult<{ id: string }>> {

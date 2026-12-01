@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Settings } from "lucide-react";
-import { requireOnboarded } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { LIST_CAP, loadGroup } from "@/lib/data/group";
 import { uuidSchema, GROUP_TYPE_LABELS } from "@/lib/validation/schemas";
 import { BackLink, SectionTitle } from "@/components/ui/page-header";
@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Group" };
 export default async function GroupPage({ params }: { params: Promise<{ groupId: string }> }) {
   const { groupId } = await params;
   if (!uuidSchema.safeParse(groupId).success) notFound();
-  const { supabase, user } = await requireOnboarded();
+  const { supabase, user } = await requireUser();
   const bundle = await loadGroup(supabase, groupId, user.id);
   if (!bundle) notFound();
   const { group, members } = bundle;

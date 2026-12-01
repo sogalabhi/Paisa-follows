@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { requireOnboarded } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { loadGroup } from "@/lib/data/group";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { BackLink, SectionTitle } from "@/components/ui/page-header";
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Group settings" };
 export default async function GroupSettings({ params }: { params: Promise<{ groupId: string }> }) {
   const { groupId } = await params;
   if (!uuidSchema.safeParse(groupId).success) notFound();
-  const { supabase, user } = await requireOnboarded();
+  const { supabase, user } = await requireUser();
   const bundle = await loadGroup(supabase, groupId, user.id);
   if (!bundle) notFound();
   const { group, members, viewerIsAdmin } = bundle;

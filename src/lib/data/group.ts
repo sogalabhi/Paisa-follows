@@ -48,10 +48,10 @@ interface MemberJoin {
 
 /** Everything the group screens need, in a few parallel queries. Returns null if not found / no access. */
 export async function loadGroup(supabase: SupabaseClient, groupId: string, viewerId: string): Promise<GroupBundle | null> {
-  const { data: group } = await supabase.from("groups").select("*").eq("id", groupId).maybeSingle<GroupRow>();
-  if (!group) return null;
-
-  const [bal, mem, exp, expCount, set, trip] = await Promise.all([
+  // Everything that only needs the group id runs in one round trip. A non-member gets an error from the
+  // balances RPC, so the group row is checked first and the rest is ignored if it is missing.
+  const [grp, bal, mem, exp, expCount, set, trip] = await Promise.all([
+    supabase.from("groups").select("*").eq("id", groupId).maybeSingle<GroupRow>(),
     supabase.rpc("group_balances", { p_group_id: groupId }),
     supabase.from("group_members").select("user_id, profiles(full_name, username, avatar_url)").eq("group_id", groupId),
     supabase.from("expenses").select("*").eq("group_id", groupId).is("deleted_at", null)
@@ -60,13 +60,22 @@ export async function loadGroup(supabase: SupabaseClient, groupId: string, viewe
     supabase.from("settlements").select("*").eq("group_id", groupId).order("created_at", { ascending: false }).limit(LIST_CAP),
     supabase.rpc("my_trip_spend", { p_group_id: groupId }),
   ]);
+  const group = grp.data;
+  if (!group) return null;
   if (bal.error || mem.error || exp.error || set.error || trip.error) throw new Error("group load failed");
 
   const expenses = (exp.data ?? []) as Omit<ExpenseRow, "splits">[];
   const ids = expenses.map((e) => e.id);
-  const { data: splitRows, error: splitErr } = ids.length
-    ? await supabase.from("expense_splits").select("expense_id, user_id, amount_paise, input_value").in("expense_id", ids)
-    : { data: [], error: null };
+  const memberIds = ((bal.data ?? []) as BalanceRpcRow[]).map((b) => b.user_id);
+  // Second (and last) round trip: splits and payment details only need ids from the first.
+  const [{ data: splitRows, error: splitErr }, { data: pay }] = await Promise.all([
+    ids.length
+      ? supabase.from("expense_splits").select("expense_id, user_id, amount_paise, input_value").in("expense_id", ids)
+      : Promise.resolve({ data: [], error: null }),
+    memberIds.length
+      ? supabase.from("profile_payment_details").select("user_id, upi_id, phone").in("user_id", memberIds)
+      : Promise.resolve({ data: [] }),
+  ]);
   if (splitErr) throw new Error("group load failed");
   const byExpense = new Map<string, ExpenseRow["splits"]>();
   for (const s of (splitRows ?? []) as (ExpenseRow["splits"][number] & { expense_id: string })[]) {
@@ -75,10 +84,6 @@ export async function loadGroup(supabase: SupabaseClient, groupId: string, viewe
     byExpense.set(s.expense_id, list);
   }
 
-  const memberIds = ((bal.data ?? []) as BalanceRpcRow[]).map((b) => b.user_id);
-  const { data: pay } = memberIds.length
-    ? await supabase.from("profile_payment_details").select("user_id, upi_id, phone").in("user_id", memberIds)
-    : { data: [] };
   const payBy = new Map((pay ?? []).map((p: { user_id: string; upi_id: string | null; phone: string | null }) => [p.user_id, p]));
   const profBy = new Map<string, { full_name: string | null; username: string | null; avatar_url: string | null }>();
   for (const m of (mem.data ?? []) as unknown as MemberJoin[]) {
@@ -117,9 +122,11 @@ function tripSpendOf(data: unknown): GroupBundle["tripSpend"] {
 
 /** One expense with its splits (RLS decides visibility: someone else's personal expense comes back as null). */
 export async function loadExpense(supabase: SupabaseClient, groupId: string, expenseId: string): Promise<ExpenseRow | null> {
-  const { data: e } = await supabase.from("expenses").select("*").eq("id", expenseId).eq("group_id", groupId).is("deleted_at", null).maybeSingle();
+  const [{ data: e }, { data: splits, error }] = await Promise.all([
+    supabase.from("expenses").select("*").eq("id", expenseId).eq("group_id", groupId).is("deleted_at", null).maybeSingle(),
+    supabase.from("expense_splits").select("user_id, amount_paise, input_value").eq("expense_id", expenseId),
+  ]);
   if (!e) return null;
-  const { data: splits, error } = await supabase.from("expense_splits").select("user_id, amount_paise, input_value").eq("expense_id", expenseId);
   if (error) throw new Error("expense load failed");
   return { ...(e as Omit<ExpenseRow, "splits">), splits: (splits ?? []) as ExpenseRow["splits"] };
 }

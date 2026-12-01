@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireOnboarded } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { loadExpense, loadGroup } from "@/lib/data/group";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { BackLink } from "@/components/ui/page-header";
@@ -12,11 +12,9 @@ export const metadata: Metadata = { title: "Edit expense" };
 export default async function EditExpense({ params }: { params: Promise<{ groupId: string; expenseId: string }> }) {
   const { groupId, expenseId } = await params;
   if (!uuidSchema.safeParse(groupId).success || !uuidSchema.safeParse(expenseId).success) notFound();
-  const { supabase, user } = await requireOnboarded();
-  const bundle = await loadGroup(supabase, groupId, user.id);
-  if (!bundle) notFound();
-  const expense = await loadExpense(supabase, groupId, expenseId);
-  if (!expense) notFound();
+  const { supabase, user } = await requireUser();
+  const [bundle, expense] = await Promise.all([loadGroup(supabase, groupId, user.id), loadExpense(supabase, groupId, expenseId)]);
+  if (!bundle || !expense) notFound();
 
   const active = bundle.members.filter((m) => m.status === "active");
   const activeIds = new Set(active.map((m) => m.userId));

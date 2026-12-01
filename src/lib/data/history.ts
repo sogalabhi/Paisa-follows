@@ -60,10 +60,11 @@ export async function loadMyAnalytics(supabase: SupabaseClient, f: AnalyticsFilt
 export interface PersonOption { userId: string; name: string }
 
 /** People I share an active group with (for the member filter on the overall analytics screen). */
-export async function loadCoMembers(supabase: SupabaseClient, groupIds: string[], viewerId: string): Promise<PersonOption[]> {
-  if (groupIds.length === 0) return [];
-  const { data } = await supabase
-    .from("group_members").select("user_id, profiles(full_name)").in("group_id", groupIds).eq("status", "active");
+export async function loadCoMembers(supabase: SupabaseClient, groupId: string | null, viewerId: string): Promise<PersonOption[]> {
+  // With no group, row-level security already limits group_members to groups I am an active member of.
+  let q = supabase.from("group_members").select("user_id, profiles(full_name)").eq("status", "active");
+  if (groupId) q = q.eq("group_id", groupId);
+  const { data } = await q;
   const seen = new Map<string, string>();
   for (const m of (data ?? []) as unknown as { user_id: string; profiles: { full_name: string | null } | { full_name: string | null }[] | null }[]) {
     if (m.user_id === viewerId) continue;

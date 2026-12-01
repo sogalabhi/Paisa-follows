@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireOnboarded } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { loadGroup } from "@/lib/data/group";
 import { searchExpenses } from "@/lib/data/history";
 import { PAGE_SIZE, activeFilterCount, historyQuery, parseHistoryParams } from "@/lib/history/filters";
@@ -21,10 +21,14 @@ export default async function ExpenseHistory({
   const { groupId } = await params;
   if (!uuidSchema.safeParse(groupId).success) notFound();
   const filters = parseHistoryParams(await searchParams);
-  const { supabase, user } = await requireOnboarded();
-  const bundle = await loadGroup(supabase, groupId, user.id);
+  const { supabase, user } = await requireUser();
+  // One round trip: the search RPC raises for a non-member, so its failure is only used once the group is known to exist.
+  const [bundle, result] = await Promise.all([
+    loadGroup(supabase, groupId, user.id),
+    searchExpenses(supabase, groupId, filters).catch(() => null),
+  ]);
   if (!bundle) notFound();
-  const result = await searchExpenses(supabase, groupId, filters);
+  if (!result) throw new Error("history load failed");
 
   const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
   const page = Math.min(filters.page, pages);

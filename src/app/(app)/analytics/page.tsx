@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireOnboarded } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { loadCoMembers, loadMyAnalytics } from "@/lib/data/history";
 import type { GroupSummary } from "@/lib/data/group";
 import { analyticsActiveCount, parseAnalyticsParams } from "@/lib/analytics/filters";
@@ -19,16 +19,25 @@ export const metadata: Metadata = { title: "Analytics" };
 
 export default async function OverallAnalytics({ searchParams }: { searchParams: Promise<RawParams> }) {
   const filters = parseAnalyticsParams(await searchParams, { allowGroup: true });
-  const { supabase, user } = await requireOnboarded();
-  const { data: sums, error } = await supabase.rpc("my_group_summaries");
+  const { supabase, user } = await requireUser();
+  // Without a ?group= everything runs in one round trip. With one, the group list is read first so a group that
+  // is not mine can be dropped (the analytics RPC would raise for it) instead of producing an error page.
+  const sumsP = supabase.rpc("my_group_summaries");
+  let safeGroup: string | undefined;
+  let sums, error, data, people;
+  if (filters.group) {
+    ({ data: sums, error } = await sumsP);
+    const mine = ((sums ?? []) as GroupSummary[]).some((g) => g.group_id === filters.group);
+    safeGroup = mine ? filters.group : undefined;
+    [data, people] = await Promise.all([loadMyAnalytics(supabase, { ...filters, group: safeGroup }), loadCoMembers(supabase, safeGroup ?? null, user.id)]);
+  } else {
+    let res;
+    [res, data, people] = await Promise.all([sumsP, loadMyAnalytics(supabase, filters), loadCoMembers(supabase, null, user.id)]);
+    ({ data: sums, error } = res);
+  }
   if (error) logServerError("analytics.groups", error);
   const groups = ((sums ?? []) as GroupSummary[]).map((g) => ({ id: g.group_id, name: g.name }));
-  // a ?group= that is not one of mine is dropped instead of producing an error page
-  const safe = { ...filters, group: filters.group && groups.some((g) => g.id === filters.group) ? filters.group : undefined };
-  const [data, people] = await Promise.all([
-    loadMyAnalytics(supabase, safe),
-    loadCoMembers(supabase, (safe.group ? [safe.group] : groups.map((g) => g.id)), user.id),
-  ]);
+  const safe = { ...filters, group: safeGroup };
   const active = analyticsActiveCount(safe) > 0;
 
   return (

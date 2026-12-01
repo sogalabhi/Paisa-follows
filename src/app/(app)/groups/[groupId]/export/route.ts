@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session";
 import { loadGroup } from "@/lib/data/group";
 import { searchAllExpenses } from "@/lib/data/history";
 import { parseHistoryParams } from "@/lib/history/filters";
@@ -18,11 +19,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ groupId: st
   if (!uuidSchema.safeParse(groupId).success) return new NextResponse("Not found", { status: 404 });
 
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return new NextResponse("Please sign in again.", { status: 401 });
+  const user = await getSessionUser(supabase);
+  if (!user) return new NextResponse("Please sign in again.", { status: 401 });
 
   try {
-    const bundle = await loadGroup(supabase, groupId, auth.user.id);
+    const bundle = await loadGroup(supabase, groupId, user.id);
     if (!bundle) return new NextResponse("Not found", { status: 404 });
     const filters = parseHistoryParams(Object.fromEntries(req.nextUrl.searchParams));
     const { rows } = await searchAllExpenses(supabase, groupId, filters);

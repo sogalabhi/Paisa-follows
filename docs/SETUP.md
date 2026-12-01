@@ -88,6 +88,16 @@ npm run build
 3. Deploy. Then add `<production URL>/**` to Supabase redirect URLs and set the
    Supabase Site URL to the production URL.
 
+### Region and JWT signing keys (speed)
+
+- `vercel.json` pins the functions to `bom1` (Mumbai). The Vercel region must be close to the Supabase region: if your
+  Supabase project is not in ap-south-1, change `regions` to the nearest Vercel region and redeploy. A function far from the
+  database makes every query pay the distance, and a page makes a few in a row.
+- In Supabase > Project Settings > JWT Keys, make sure the project uses **asymmetric signing keys** (ES256/RS256; new
+  projects do). The app verifies the sign-in token locally with `getClaims()`, which only avoids the network round trip
+  with asymmetric keys. On a legacy shared-secret project it still works but falls back to asking the Auth server on each
+  request.
+
 ## 7. Manual smoke test (real Supabase, not covered by automated tests)
 
 1. Sign in with Google; confirm you land on onboarding, then home.

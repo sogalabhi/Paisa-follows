@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireOnboarded } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { loadGroup } from "@/lib/data/group";
 import { loadGroupAnalytics } from "@/lib/data/history";
 import { analyticsActiveCount, parseAnalyticsParams } from "@/lib/analytics/filters";
@@ -24,10 +24,13 @@ export default async function GroupAnalytics({
   const { groupId } = await params;
   if (!uuidSchema.safeParse(groupId).success) notFound();
   const filters = parseAnalyticsParams(await searchParams, { allowGroup: false });
-  const { supabase, user } = await requireOnboarded();
-  const bundle = await loadGroup(supabase, groupId, user.id);
+  const { supabase, user } = await requireUser();
+  const [bundle, data] = await Promise.all([
+    loadGroup(supabase, groupId, user.id),
+    loadGroupAnalytics(supabase, groupId, filters).catch(() => null),
+  ]);
   if (!bundle) notFound();
-  const data = await loadGroupAnalytics(supabase, groupId, filters);
+  if (!data) throw new Error("analytics load failed");
 
   const name = (id: string) => (id === user.id ? "You" : (bundle.names.get(id) ?? "Someone"));
   const members = bundle.members.map((m) => ({ userId: m.userId, name: m.userId === user.id ? "You" : m.status === "removed" ? `${m.fullName} (left)` : m.fullName }));
