@@ -1,0 +1,76 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireOnboarded } from "@/lib/auth";
+import { loadGroup } from "@/lib/data/group";
+import { searchExpenses } from "@/lib/data/history";
+import { PAGE_SIZE, activeFilterCount, historyQuery, parseHistoryParams } from "@/lib/history/filters";
+import type { RawParams } from "@/lib/history/params";
+import { uuidSchema } from "@/lib/validation/schemas";
+import { BackLink } from "@/components/ui/page-header";
+import { Money } from "@/components/ui/money";
+import { ExpenseList } from "@/components/app/expense-list";
+import { HistoryFiltersForm } from "@/components/app/history-filters";
+
+export const metadata: Metadata = { title: "All expenses" };
+
+export default async function ExpenseHistory({
+  params, searchParams,
+}: { params: Promise<{ groupId: string }>; searchParams: Promise<RawParams> }) {
+  const { groupId } = await params;
+  if (!uuidSchema.safeParse(groupId).success) notFound();
+  const filters = parseHistoryParams(await searchParams);
+  const { supabase, user } = await requireOnboarded();
+  const bundle = await loadGroup(supabase, groupId, user.id);
+  if (!bundle) notFound();
+  const result = await searchExpenses(supabase, groupId, filters);
+
+  const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+  const page = Math.min(filters.page, pages);
+  const active = activeFilterCount(filters);
+  const link = (p: number) => {
+    const qs = historyQuery({ ...filters, page: p }, { page: true });
+    return `/groups/${groupId}/expenses${qs ? `?${qs}` : ""}`;
+  };
+  const members = bundle.members.map((m) => ({ userId: m.userId, name: m.status === "removed" ? `${m.fullName} (left)` : m.fullName }));
+
+  // a page past the end (stale link) shows the last page instead of an empty list
+  const rows = page === filters.page ? result.rows : (await searchExpenses(supabase, groupId, { ...filters, page })).rows;
+
+  return (
+    <div>
+      <BackLink href={`/groups/${groupId}`} label={bundle.group.name} />
+      <h1 className="mb-4 mt-2 text-2xl font-semibold">All expenses</h1>
+      <HistoryFiltersForm groupId={groupId} filters={filters} members={members} viewerId={user.id} />
+
+      <div className="mt-5 flex items-end justify-between gap-3 border-b border-border pb-2">
+        <p className="text-sm text-muted">
+          {result.total} {result.total === 1 ? "expense" : "expenses"}
+          {active > 0 ? " match" : ""}
+          {result.total > 0 ? <> · <Money paise={result.sharedPaise} /> shared</> : null}
+        </p>
+      </div>
+
+      <ExpenseList
+        bundle={bundle} expenses={rows} viewerId={user.id}
+        empty={
+          <div className="border-b border-border py-8">
+            <p>{active > 0 ? "No expenses match these filters." : "No expenses yet."}</p>
+            <p className="mt-1 text-sm text-muted">
+              {active > 0 ? "Try removing a filter or widening the dates." : "Add the first one and it shows up here."}
+            </p>
+            {active > 0 ? <Link href={`/groups/${groupId}/expenses`} className="mt-3 inline-block text-sm underline">Clear filters</Link> : null}
+          </div>
+        }
+      />
+
+      {pages > 1 ? (
+        <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
+          {page > 1 ? <Link href={link(page - 1)} className="underline">Previous</Link> : <span />}
+          <span className="text-muted">Page {page} of {pages}</span>
+          {page < pages ? <Link href={link(page + 1)} className="underline">Next</Link> : <span />}
+        </nav>
+      ) : null}
+    </div>
+  );
+}

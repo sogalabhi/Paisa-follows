@@ -74,8 +74,15 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
         ) : null}
         <Link href={`/groups/${groupId}/settle`} className={cn(buttonVariants({ variant: "secondary" }), "flex-1 md:flex-none")}>Settle up</Link>
       </div>
+      <div className="flex gap-4 text-sm">
+        <Link href={`/groups/${groupId}/expenses`} className="underline">All expenses</Link>
+      </div>
+
       <SectionTitle>Recent expenses</SectionTitle>
       <ExpenseList bundle={bundle} expenses={bundle.expenses} viewerId={user.id} />
+      {bundle.expenses.length > 0 ? (
+        <p className="mt-2 text-sm"><Link href={`/groups/${groupId}/expenses`} className="underline">Search and filter all expenses</Link></p>
+      ) : null}
 
       <SectionTitle>Members and balances</SectionTitle>
       <ul className="divide-y divide-border border-y border-border">
