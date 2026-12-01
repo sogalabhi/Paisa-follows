@@ -93,8 +93,12 @@ async function memberRpc(
   return { ok: true, data: undefined, message: success };
 }
 
-export const addMember = (groupId: unknown, userId: unknown) => memberRpc("add_group_member", groupId, userId, "Member added.");
-export const removeMember = (groupId: unknown, userId: unknown) => memberRpc("remove_group_member", groupId, userId, "Member removed.");
+export async function addMember(groupId: unknown, userId: unknown): Promise<ActionResult> {
+  return memberRpc("add_group_member", groupId, userId, "Member added.");
+}
+export async function removeMember(groupId: unknown, userId: unknown): Promise<ActionResult> {
+  return memberRpc("remove_group_member", groupId, userId, "Member removed.");
+}
 
 export async function setMemberRole(groupId: unknown, userId: unknown, role: unknown): Promise<ActionResult> {
   const p = memberOp.extend({ role: z.enum(["admin", "member"]) }).safeParse({ groupId, userId, role });
