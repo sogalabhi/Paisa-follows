@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Plus, User, Users } from "lucide-react";
+import { BarChart3, User, Users } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const items = [
-  { href: "/", label: "Groups", icon: Users, match: (p: string) => p === "/" || (p.startsWith("/groups") && p !== "/groups/new") },
-  { href: "/groups/new", label: "New group", icon: Plus, match: (p: string) => p === "/groups/new" },
+  { href: "/", label: "Groups", icon: Users, match: (p: string) => p === "/" || p.startsWith("/groups") },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, match: (p: string) => p.startsWith("/analytics") },
   { href: "/profile", label: "Profile", icon: User, match: (p: string) => p.startsWith("/profile") },
 ];
 

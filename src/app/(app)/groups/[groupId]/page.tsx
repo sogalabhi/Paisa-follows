@@ -76,6 +76,7 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
       </div>
       <div className="flex gap-4 text-sm">
         <Link href={`/groups/${groupId}/expenses`} className="underline">All expenses</Link>
+        <Link href={`/groups/${groupId}/analytics`} className="underline">Analytics</Link>
       </div>
 
       <SectionTitle>Recent expenses</SectionTitle>
