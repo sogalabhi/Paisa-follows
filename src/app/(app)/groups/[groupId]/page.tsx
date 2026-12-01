@@ -3,13 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Settings } from "lucide-react";
 import { requireOnboarded } from "@/lib/auth";
-import { loadGroup } from "@/lib/data/group";
+import { LIST_CAP, loadGroup } from "@/lib/data/group";
 import { uuidSchema, GROUP_TYPE_LABELS } from "@/lib/validation/schemas";
 import { BackLink, SectionTitle } from "@/components/ui/page-header";
 import { Money, toneOf } from "@/components/ui/money";
 import { Avatar } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { ExpenseList } from "@/components/app/expense-list";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 
@@ -61,6 +62,7 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
         {group.status === "active" ? (
           <Link href={`/groups/${groupId}/expenses/new`} className={cn(buttonVariants(), "flex-1 md:flex-none")}>Add expense</Link>
         ) : null}
+        <Link href={`/groups/${groupId}/settle`} className={cn(buttonVariants({ variant: "secondary" }), "flex-1 md:flex-none")}>Settle up</Link>
       </div>
 
       <SectionTitle>Expenses</SectionTitle>
@@ -87,6 +89,29 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
           </li>
         ))}
       </ul>
+      <SectionTitle>Settlements</SectionTitle>
+      {bundle.settlements.length === 0 ? (
+        <p className="border-y border-border py-5 text-sm text-muted">No payments recorded yet.</p>
+      ) : (
+        <ul className="divide-y divide-border border-y border-border">
+          {bundle.settlements.map((s) => {
+            const nm = (id: string) => (id === user.id ? "You" : (bundle.names.get(id) ?? "Someone"));
+            return (
+              <li key={s.id} className="flex items-start justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate">{nm(s.paid_by)} paid {nm(s.paid_to)}</p>
+                  <p className="text-sm text-muted">
+                    {formatDate(s.settled_on)}{s.created_by !== s.paid_by ? ` · recorded by ${nm(s.created_by)}` : ""}{s.notes ? ` · ${s.notes}` : ""}
+                  </p>
+                </div>
+                <Money paise={s.amount_paise} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {bundle.settlements.length >= LIST_CAP ? <p className="mt-2 text-sm text-muted">Showing the newest {LIST_CAP} payments.</p> : null}
+
       {former.length ? (
         <p className="mt-3 text-sm text-muted">Former members: {former.map((m) => m.fullName).join(", ")}</p>
       ) : null}
