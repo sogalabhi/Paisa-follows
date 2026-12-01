@@ -1,0 +1,87 @@
+# Setup guide
+
+You need: Node 20+ (22 recommended), a free Supabase account, a Google Cloud account (for Google
+login), and a Vercel account for deployment.
+
+## 1. Create the Supabase project
+
+1. Go to https://supabase.com/dashboard and create a new project (choose a region close to your users,
+   for India pick Mumbai `ap-south-1`). Save the database password.
+2. Open **Project Settings > API** and copy:
+   - Project URL -> `NEXT_PUBLIC_SUPABASE_URL`
+   - `anon` / publishable key -> `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   Do not copy the service-role key anywhere; Paisa Follows does not use it.
+
+## 2. Run the migrations
+
+Option A (SQL editor, simplest): open **SQL Editor**, and run each file in `supabase/migrations/` in
+filename order (oldest first). Each file runs as one transaction.
+
+Option B (CLI):
+```bash
+npm i -g supabase            # or: npx supabase ...
+supabase login
+supabase link --project-ref <your-project-ref>
+supabase db push
+```
+
+Verify in **Table Editor** that every table shows "RLS enabled".
+
+## 3. Configure authentication
+
+**Site URL and redirect URLs** (Authentication > URL Configuration):
+- Site URL: `http://localhost:3000` while developing (change to your Vercel URL later).
+- Redirect URLs (add all):
+  - `http://localhost:3000/auth/callback`
+  - `https://<your-app>.vercel.app/auth/callback`
+  - your custom domain's `/auth/callback` if you add one
+
+**Email** (Authentication > Providers > Email): enable. For the 6-digit code option, edit
+Authentication > Email Templates > "Magic Link" and include `{{ .Token }}` in the body next to the
+`{{ .ConfirmationURL }}` link. Supabase's built-in mailer is rate limited (a few emails per hour);
+configure custom SMTP before real use.
+
+**Google OAuth**:
+1. Google Cloud Console > APIs & Services > OAuth consent screen: configure (External), add your email.
+2. Credentials > Create credentials > OAuth client ID > Web application.
+3. Authorised redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
+   (this is Supabase's URL, not your app's). Authorised JavaScript origins: your site URLs.
+4. Copy the Client ID and Client Secret into Supabase > Authentication > Providers > Google, enable it.
+
+## 4. Local environment
+
+```bash
+cp .env.example .env.local
+# fill in the three values
+npm install
+npm run dev
+```
+
+`NEXT_PUBLIC_SITE_URL` is `http://localhost:3000` locally. The app refuses to start with a clear
+message if a variable is missing or malformed.
+
+## 5. Run the checks
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm test          # unit tests + PGlite database tests (no Supabase needed)
+npm run build
+```
+
+## 6. Deploy on Vercel
+
+1. Push the repo to GitHub, then Vercel > Add New > Project > import it. Framework: Next.js (auto).
+2. Add the three environment variables (Production and Preview). Set `NEXT_PUBLIC_SITE_URL` to the
+   production URL.
+3. Deploy. Then add the production URL's `/auth/callback` to Supabase redirect URLs and set the
+   Supabase Site URL to the production URL.
+
+## 7. Manual smoke test (real Supabase, not covered by automated tests)
+
+1. Sign in with Google; confirm you land on onboarding, then home.
+2. Sign in with email; confirm both link and code work.
+3. Create a group, add a second account via search, add an expense of each split type, check balances.
+4. On the second account, confirm the first user's UPI is visible only after sharing a group.
+5. Record a settlement from the settle-up screen; confirm suggestions update.
+6. Sign out, confirm app routes redirect to login.
