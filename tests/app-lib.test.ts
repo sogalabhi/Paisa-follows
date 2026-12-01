@@ -89,6 +89,15 @@ describe("error mapping never leaks internals", () => {
     expect(logged).toContain("PF_FORBIDDEN");
     spy.mockRestore();
   });
+  it("server log keeps schema/API error text for debugging", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    logServerError("test", { code: "PGRST202", message: "Could not find the function public.my_analytics", hint: "Perhaps you meant" });
+    logServerError("test", { code: "42883", message: "function public.x(uuid) does not exist" });
+    const logged = JSON.stringify(spy.mock.calls);
+    expect(logged).toContain("Could not find the function public.my_analytics");
+    expect(logged).toContain("does not exist");
+    spy.mockRestore();
+  });
 });
 
 describe("safeNextPath / public paths", () => {

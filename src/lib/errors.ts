@@ -85,7 +85,17 @@ export function toAuthMessage(error: unknown): string {
 export function logServerError(context: string, error: unknown): void {
   const e = (error && typeof error === "object" ? error : {}) as DbErrorLike;
   const pf = typeof e.message === "string" ? /^PF_[A-Z_]+/.exec(e.message)?.[0] : undefined;
-  console.error(`[${context}]`, { code: e.code ?? null, pf: pf ?? null, name: (error as Error)?.name ?? null });
+  // Server-side log only (Vercel logs). Postgres P0001/23xxx messages can echo row values, so they stay hidden.
+  // Schema/API errors (PostgREST PGRST*, SQL class 42 such as a missing function or column) and response-shape
+  // errors carry no user data and are exactly what's needed to debug production, so their text is kept.
+  const ex = e as DbErrorLike & { details?: unknown; hint?: unknown };
+  const code = typeof e.code === "string" ? e.code : "";
+  const safeText = code.startsWith("PGRST") || code.startsWith("42") || code === "SHAPE";
+  const clip = (v: unknown) => (safeText && typeof v === "string" ? v.slice(0, 300) : undefined);
+  console.error(`[${context}]`, {
+    code: e.code ?? null, pf: pf ?? null, name: (error as Error)?.name ?? null,
+    message: clip(e.message), details: clip(ex.details), hint: clip(ex.hint),
+  });
 }
 
 export type FieldErrors = Record<string, string>;

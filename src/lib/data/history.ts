@@ -1,4 +1,5 @@
 import "server-only";
+import { logServerError } from "@/lib/errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ExpenseRow } from "./group";
 import { searchRpcArgs, PAGE_SIZE, type HistoryFilters } from "@/lib/history/filters";
@@ -18,7 +19,7 @@ export async function searchExpenses(
   const limit = paging?.limit ?? PAGE_SIZE;
   const offset = paging?.offset ?? (filters.page - 1) * PAGE_SIZE;
   const { data, error } = await supabase.rpc("search_expenses", { p_group_id: groupId, ...searchRpcArgs(filters), p_limit: limit, p_offset: offset });
-  if (error || !data) throw new Error("history load failed");
+  if (error || !data) { logServerError("history.search_expenses", error ?? { code: "SHAPE", message: "no data" }); throw new Error("history load failed"); }
   const r = data as SearchRpc;
   return { total: r.total, sharedPaise: r.shared_paise, rows: r.rows };
 }
@@ -44,7 +45,7 @@ export async function loadGroupAnalytics(supabase: SupabaseClient, groupId: stri
     p_group_id: groupId, p_from: f.from ?? null, p_to: f.to ?? null, p_category: f.category ?? null, p_member: f.member ?? null,
   });
   const parsed = groupAnalyticsSchema.safeParse(data);
-  if (error || !parsed.success) throw new Error("analytics load failed");
+  if (error || !parsed.success) { logServerError("analytics.group_analytics", error ?? { code: "SHAPE", message: (parsed.error?.issues ?? []).map((i) => `${i.path.join(".")}: ${i.code}`).join("; ") }); throw new Error("analytics load failed"); }
   return parsed.data;
 }
 
@@ -53,7 +54,7 @@ export async function loadMyAnalytics(supabase: SupabaseClient, f: AnalyticsFilt
     p_group_id: f.group ?? null, p_from: f.from ?? null, p_to: f.to ?? null, p_category: f.category ?? null, p_member: f.member ?? null,
   });
   const parsed = myAnalyticsSchema.safeParse(data);
-  if (error || !parsed.success) throw new Error("analytics load failed");
+  if (error || !parsed.success) { logServerError("analytics.my_analytics", error ?? { code: "SHAPE", message: (parsed.error?.issues ?? []).map((i) => `${i.path.join(".")}: ${i.code}`).join("; ") }); throw new Error("analytics load failed"); }
   return parsed.data;
 }
 

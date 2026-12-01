@@ -1,4 +1,5 @@
 import "server-only";
+import { logServerError } from "@/lib/errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StoredSplitMethod } from "@/lib/validation/schemas";
 
@@ -62,7 +63,10 @@ export async function loadGroup(supabase: SupabaseClient, groupId: string, viewe
   ]);
   const group = grp.data;
   if (!group) return null;
-  if (bal.error || mem.error || exp.error || set.error || trip.error) throw new Error("group load failed");
+  if (bal.error || mem.error || exp.error || set.error || trip.error) {
+    logServerError("group.load", bal.error ?? mem.error ?? exp.error ?? set.error ?? trip.error);
+    throw new Error("group load failed");
+  }
 
   const expenses = (exp.data ?? []) as Omit<ExpenseRow, "splits">[];
   const ids = expenses.map((e) => e.id);
@@ -76,7 +80,7 @@ export async function loadGroup(supabase: SupabaseClient, groupId: string, viewe
       ? supabase.from("profile_payment_details").select("user_id, upi_id, phone").in("user_id", memberIds)
       : Promise.resolve({ data: [] }),
   ]);
-  if (splitErr) throw new Error("group load failed");
+  if (splitErr) { logServerError("group.splits", splitErr); throw new Error("group load failed"); }
   const byExpense = new Map<string, ExpenseRow["splits"]>();
   for (const s of (splitRows ?? []) as (ExpenseRow["splits"][number] & { expense_id: string })[]) {
     const list = byExpense.get(s.expense_id) ?? [];
@@ -127,7 +131,7 @@ export async function loadExpense(supabase: SupabaseClient, groupId: string, exp
     supabase.from("expense_splits").select("user_id, amount_paise, input_value").eq("expense_id", expenseId),
   ]);
   if (!e) return null;
-  if (error) throw new Error("expense load failed");
+  if (error) { logServerError("expense.load", error); throw new Error("expense load failed"); }
   return { ...(e as Omit<ExpenseRow, "splits">), splits: (splits ?? []) as ExpenseRow["splits"] };
 }
 
