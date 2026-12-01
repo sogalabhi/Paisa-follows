@@ -34,6 +34,8 @@ const PF_MESSAGES: Record<string, string> = {
   PROFILE_SAVE: "We couldn't save your profile. Please try again.",
   PERSONAL: "A personal expense is paid and used by you alone.",
   SAME_PARTY: "The payer and the receiver must be different people.",
+  INVITE_INVALID: "This invite link doesn't work anymore. Ask the group admin for a new one.",
+  INVITE_LIMIT: "You've joined a lot of groups in the last hour. Please try again a little later.",
   EXCEEDS_OWED: "That's more than the payer currently owes. Refresh and try again.",
 };
 

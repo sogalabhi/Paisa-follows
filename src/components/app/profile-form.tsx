@@ -6,10 +6,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { saveProfile } from "@/lib/actions/profile";
 import { profileSchema, type ProfileInput, type ProfileOutput } from "@/lib/validation/schemas";
 
-export function ProfileForm({ initial, mode }: { initial: ProfileInput; mode: "onboarding" | "edit" }) {
+/** `next` (onboarding only) is where to go once the profile is saved, e.g. back to the invite the person came from. */
+export function ProfileForm({ initial, mode, next }: { initial: ProfileInput; mode: "onboarding" | "edit"; next?: string }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, start] = useTransition();
@@ -35,7 +37,7 @@ export function ProfileForm({ initial, mode }: { initial: ProfileInput; mode: "o
         return;
       }
       toast(res.message ?? "Saved.");
-      if (mode === "onboarding") router.replace("/");
+      if (mode === "onboarding") router.replace(safeNextPath(next));
       router.refresh();
     });
   };
