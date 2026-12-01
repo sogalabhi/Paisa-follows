@@ -348,8 +348,8 @@ member immediately loses access to the group and everything in it.
   `next/headers` cookies), middleware (refreshes the session with `getUser()` and writes cookies onto
   the response).
 - Middleware matcher covers everything except static assets. Unauthenticated requests to app routes
-  redirect to `/login?next=<path>`. Authenticated users without an onboarded profile are redirected
-  to `/onboarding`. `/login`, `/auth/callback` are public.
+  redirect to `/login?next=<path>`. The onboarding redirect (authenticated but no username/name yet) happens in the `(app)` layout via
+  `requireOnboarded()`, not in the proxy, to avoid a database query on every request. `/login`, `/auth/callback` are public.
 - `/auth/callback?code=...&next=...` calls `exchangeCodeForSession`. `next` is accepted only if it
   starts with a single `/` (open-redirect guard).
 - Server code uses `supabase.auth.getUser()` (verified against the Auth server), never `getSession()`
