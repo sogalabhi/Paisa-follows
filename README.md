@@ -4,8 +4,8 @@ A free expense-splitting web app for groups (trips, roommates, friends), built f
 amounts. Track who paid, split four ways (equal, percentage, shares, exact amounts), see who owes
 whom, and settle up through UPI with the fewest payments. Paisa Follows never moves money itself.
 
-Status: Phase 1 (auth, profiles, groups, expenses, balances, settle-up). Analytics, filters, CSV
-export and maps come later.
+Status: Phases 1 and 2 (auth, groups, expenses, personal expenses, balances, settle-up, search and filters,
+analytics, CSV export). Maps come later.
 
 ## Principles
 

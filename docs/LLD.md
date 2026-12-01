@@ -1,4 +1,4 @@
-# Paisa Follows: Low-Level Design (Phase 1)
+# Paisa Follows: Low-Level Design (Phases 1 and 2)
 
 Free expense-splitting web app, India / INR focus. Requirement IDs (FR-xx) refer to the SRS.
 Correctness of money logic is the top priority. Every rule below is enforced in two places where
@@ -25,8 +25,13 @@ src/
     (app)/                    Authenticated shell (bottom nav on mobile, sidebar on desktop)
       page.tsx                Home: overall balance headline + group list
       groups/new/             Create group
-      groups/[groupId]/       Group page: balances, expenses, members, settle-up, settlements
+      groups/[groupId]/       Group page: balances, your trip spend, recent expenses, members, settlements
+      groups/[groupId]/expenses/            History: search, filters, sort, paging (URL search params)
       groups/[groupId]/expenses/new, [expenseId]/edit
+      groups/[groupId]/analytics/           Group analytics (shared expenses only)
+      groups/[groupId]/export/              Route handler: CSV of the filtered expenses
+      analytics/              Overall "my spending" analytics across my groups
+      not-found.tsx, error.tsx, global-error.tsx   Themed 404 and error pages
       groups/[groupId]/settle/ Settle-up screen (suggestions, UPI copy/link, Mark as paid)
       groups/[groupId]/settings/ Edit group, manage members
       profile/                View/edit profile, payment details
@@ -34,6 +39,9 @@ src/
     ui/                       Restyled shadcn-style primitives (button, input, sheet, toast ...)
     app/                      Feature components (expense form, split editor, member row ...)
   lib/
+    history/                  URL param parsing (Zod, bad values ignored) and filter <-> RPC argument mapping
+    analytics/                Analytics filters, RPC output schemas, percentages, daily series, grey palette
+    export/                   CSV builder (pure)
     money/                    Pure TS: paise parse/format, split algorithms, balances, simplify, UPI link
     validation/               Zod schemas shared by client forms and server actions
     supabase/                 Browser/server/middleware client factories
@@ -198,7 +206,8 @@ history keys stay stable); index `(user_id) where status='active'`; index `(grou
 | category | text | not null, in (`food`,`transport`,`stay`,`shopping`,`activities`,`others`) |
 | expense_date | date | not null default current_date |
 | notes | text | NULL, ≤ 1000 |
-| split_method | text | not null, in (`equal`,`percentage`,`shares`,`custom`) |
+| split_method | text | not null, in (`equal`,`percentage`,`shares`,`custom`,`personal`) |
+| is_personal | boolean | not null default false; `is_personal = (split_method = 'personal')`; `not is_personal or paid_by = created_by` |
 | place_name | text | NULL, ≤ 200 (Phase 3 UI) |
 | lat, lng | numeric(9,6) | NULL; both or neither; lat in [-90, 90], lng in [-180, 180] |
 | created_by | uuid | not null FK `profiles` |
@@ -238,6 +247,34 @@ SQL editor) cannot commit a mismatched expense. The RPCs check first to produce 
 | created_at | timestamptz | |
 Index `(group_id, created_at desc)`. Settlements are immutable (no update/delete path in Phase 1).
 
+## 6a. Personal expenses (phase 2)
+
+A personal expense is a private, unsplit expense used to total a person's own trip spending.
+
+- **Representation (decision):** `is_personal = true` and `split_method = 'personal'` (a fifth method, rather than
+  "equal with one participant", so it can never be confused with a shared expense that happens to include one
+  person). Exactly one split row: the creator, for the full `amount_paise`, `input_value` NULL. `paid_by = created_by`.
+- **Enforced in four places:** table checks (`expenses_personal_method`, `expenses_personal_payer`);
+  `private.validate_personal` called by `create_expense` / `update_expense` when `p_split_method = 'personal'`
+  (`PF_PERSONAL` on any violation); the deferred trigger `assert_expense_consistent` (one split, for the creator;
+  the trigger also fires when `is_personal`, `created_by` or `paid_by` change); and the app (`resolveExpense`
+  forces payer, participant and method for "Just me", ignoring what the client sent).
+- **Private:** the `expenses` SELECT policy is `is_group_member(group_id) and (not is_personal or created_by = auth.uid())`;
+  `expense_splits` is visible only when its expense is (the policy subqueries `expenses`, which applies its own RLS).
+  The security-definer RPCs filter explicitly and never return someone else's personal rows or count them.
+  `update_expense` / `delete_expense` answer `PF_NOT_FOUND` for anyone but the creator, admins included, and an admin
+  cannot turn another person's shared expense into that person's personal one (`PF_FORBIDDEN`).
+- **No effect on group money:** `private.group_balances_core` skips personal expenses, so `group_balances`,
+  `my_group_summaries`, "Total spent", settle-up suggestions, `record_settlement` validation and
+  `remove_group_member` are unchanged. The group's expense count uses `is_personal = false`. Group analytics and the
+  CSV/history helper treat personal rows as the viewer's own only.
+- **My trip spend** (`my_trip_spend(gid)`) = Σ my splits on shared live expenses + Σ my personal live expenses. Shown
+  on the group page for the viewer only: "Your trip spend ₹X" with "₹A shared · ₹B personal".
+- **Form:** a toggle at the top, "Split with group" / "Just me". "Just me" hides Paid by and Split. Editing can switch
+  either way; the RPC enforces the invariants in both directions. Personal rows carry a "Personal" label.
+- Known edge: if a member is removed, their personal expenses stay in the database but they no longer have access
+  to the group (so cannot see them); re-adding them restores access.
+
 ## 7. Postgres functions
 
 Helper functions are `security definer`, `stable`, `set search_path = ''`, and fully qualify every
@@ -252,6 +289,8 @@ object. They exist so policies on `group_members` do not recurse into themselves
 | `private.group_balances_core(gids uuid[])` | set-based balance computation (section 3 formulas); schema `private` is not exposed through the API |
 | `private.assert_expense_consistent(eid)` | deferred check described above |
 | `private.validate_splits(...)` | shared validation used by create/update expense |
+| `private.validate_personal(...)` | validation for 'personal' expenses (phase 2) |
+| `private.filtered_expenses(...)` | the one filter predicate behind history, group analytics and CSV (phase 2) |
 | `public.handle_new_user()` | trigger on `auth.users` insert: creates the profile (name/avatar from OAuth metadata) |
 
 Client-callable RPCs (all `security definer`, `search_path = ''`, `auth.uid()` required, execute
@@ -273,6 +312,10 @@ in the app.
 | `group_balances(gid)` | members only; rows (user_id, role, status, paid, owed, sent, received, net) for every membership row incl. removed |
 | `my_group_summaries()` | caller's groups with member count and caller's net |
 | `search_users(q, gid default null)` | see 9 |
+| `my_trip_spend(gid)` | members only; (shared_paise, personal_paise) for the caller |
+| `search_expenses(gid, scope, q, from, to, category, paid_by, participant, min, max, method, sort, limit, offset)` | members only; jsonb `{total, shared_paise, rows[]}`; see 18 |
+| `group_analytics(gid, from, to, category, member)` | members only; jsonb; shared expenses only; see 19 |
+| `my_analytics(gid, from, to, category, member)` | caller's own spending across their groups; see 19 |
 
 **Expense RPC validation** (`create_expense` / `update_expense`; also done in TS before the call):
 amount in (0, max]; description and category valid; paid_by is an active member; at least one split;
@@ -320,8 +363,8 @@ so the migration first `REVOKE ALL` on all tables from both roles and grants bac
 | profile_payment_details | `user_id = auth.uid()` or `shares_active_group_with(user_id)` | own | own | own |
 | groups | `is_group_member(id)` | none (RPC) | none (RPC) | none |
 | group_members | `is_group_member(group_id)` | none (RPC) | none (RPC) | none |
-| expenses | `is_group_member(group_id)` | none (RPC) | none (RPC) | none |
-| expense_splits | `is_group_member(group_id)` | none (RPC) | none (RPC) | none |
+| expenses | `is_group_member(group_id)` and (`not is_personal` or `created_by = auth.uid()`) | none (RPC) | none (RPC) | none |
+| expense_splits | `is_group_member(group_id)` and its expense is visible (same rule) | none (RPC) | none (RPC) | none |
 | settlements | `is_group_member(group_id)` | none (RPC) | none (RPC) | none |
 
 `anon` has no privileges at all. Because `is_group_member` requires an *active* membership, a removed
@@ -338,7 +381,9 @@ member immediately loses access to the group and everything in it.
 | remove member | no | self only (leave) | | yes (any, rules in 7) |
 | change member role | no | no | | yes (not last admin) |
 | create expense | no | yes | | yes |
-| edit / delete expense | no | no | yes | yes |
+| edit / delete expense | no | no | yes | yes (not someone's personal expense) |
+| see someone's personal expense | no | no | yes (own only) | no |
+| export CSV / view history / analytics | no | yes (own personal rows only) | | yes |
 | record settlement | no | only as payer or payee | | yes (any pair) |
 | delete group | not in Phase 1 (archive status exists; no UI) | | | |
 
@@ -393,7 +438,7 @@ Cream `#F7F5F0` background, surface `#FFFFFF`/`#FBFAF7`, text `#1C1C1A`, muted `
 cream text. Geist Sans for UI, Geist Mono with `tabular-nums` for every money amount; weights 400 and
 600 only. Hairline-divided lists, 4-6 px radius, no shadows/gradients/emoji. Motion: 150 ms fades and
 slides for sheets and toasts only, disabled under `prefers-reduced-motion`. Mobile-first with a bottom
-nav (Home, Groups is Home in Phase 1, Add, Profile).
+nav (Groups, Analytics, Profile; "New group" lives on the Groups screen).
 
 ## 16. Settle-up screen
 
@@ -430,6 +475,75 @@ privacy (no email leak, prefix only, escaping, self excluded, limit 20); payment
 RLS (non-member cannot read a group or its expenses; anon sees nothing; direct writes denied; removed
 member loses access).
 
+Phase 2 additions. Unit: CSV builder (injection prefixes, quoting, BOM, CRLF, 2-decimal rupees, duplicate names,
+personal flag), URL parameter parsing and canonical query strings, analytics shaping (percentages sum to 100 including
+huge totals, `<1%`, daily gap fill across month/year/leap boundaries), `resolveExpense`, auth redirect rewrite.
+Database (PGlite): personal expenses (shape constraints, RPC validation, trigger, RLS invisibility to other members
+and admins, no balance/summary/settlement effect with Σ net = 0, trip spend, switching shared <-> personal),
+history (every filter, LIKE escaping, sort, stable paging, privacy of results and counts), analytics (totals match
+`group_balances`, filters, empty output, personal exclusion/inclusion, membership checks).
+
 Not testable here: real Supabase Auth (Google OAuth, magic links), PostgREST serialisation, Vercel
 runtime, real browsers. PGlite approximates Supabase roles; `auth.users`/`auth.uid()` are stubs.
 Those are listed as manual checks in `SETUP.md`.
+
+## 18. Expense history, search and filters (FR-35 to FR-38)
+
+`/groups/:id/expenses` is server-rendered; the filter form is a plain `GET` form, so filtered views are
+shareable links that survive refresh. Parameters (all optional): `q`, `from`, `to`, `category`, `paidBy`,
+`participant`, `min`, `max` (rupees), `method`, `scope` (`shared` | `personal`), `sort`
+(`newest` | `oldest` | `highest` | `lowest`), `page` (25 per page).
+
+- Every parameter is validated on its own with Zod (`src/lib/history/params.ts`): a bad value is ignored, never an
+  error and never sent to the database. Dates must be real calendar dates; amounts go through `parseRupees`
+  (so `1e3`, negatives and over-limit values are dropped); reversed ranges are swapped; `q` is at most 100
+  characters with no control characters; a page past the end shows the last page.
+- Filtering, sorting and paging happen in Postgres (`search_expenses`), no 100-row cap. Search is a case-insensitive
+  substring match; `\`, `%` and `_` in the term are escaped in SQL so they are literal. Sort ties break on
+  `created_at` then `id`, so paging is stable. The function returns the visible total and the shared total for the
+  filtered set. Other people's personal expenses are not returned and not counted.
+- The group page shows the 15 newest expenses and links to the full history.
+
+## 19. Analytics (FR-39 to FR-45)
+
+All aggregation is SQL over integer paise, returned as one jsonb document and validated by Zod on the way in.
+Percentages are computed last, in TypeScript, for display only.
+
+- **Group analytics** (`/groups/:id/analytics`, `group_analytics`): shared expenses only. Total spend = Σ expense
+  amounts, expense count, category totals, daily totals, per-member paid / consumed / net, 5 most recent.
+  Per-member `net = paid - consumed` over the filtered expenses; settlements are not included (this is spending, not
+  the live balance, and the screen says so). Σ paid = Σ consumed = total, and Σ net = 0. The member filter keeps
+  expenses that member paid or has a share in, at their full amounts.
+- **Overall analytics** (`/analytics`, `my_analytics`): "my spending" across my groups. Each shared expense counts at
+  my own split amount, each of my personal expenses at its full amount; an expense is in scope if I have a share, I
+  paid it, or it is my personal expense. Shows shared vs personal, categories, daily, cumulative, and a per-group
+  paid / consumed / net table. Only the viewer's personal expenses ever appear. Filters: date range, category,
+  group, and "spent with" (expenses that person paid or shares). A `group` that is not one of mine is dropped.
+- **Percentages:** whole numbers by largest remainder (BigInt), so they always add up to exactly 100; a non-zero
+  category that would round to 0 shows "<1%". Zero-amount categories are not listed.
+- **Daily series:** days without spending are filled with 0 for spans up to 120 days (honest time axis); longer
+  spans plot only days with data. Cumulative is a running integer sum.
+- **Charts** (Recharts, `components/app/charts.tsx`): ink for data, greys for secondary series, hairline grid, 2 px
+  line, bars at most 24 px with a 4 px rounded data end, no gradients, no animation. Red/green are used only for the
+  net column (owe / owed). A donut cannot be made colour-blind-safe from greys alone (the validator rejects a
+  grey ramp), so identity is never colour-only: each donut is paired with a table (swatch, name, amount, %), slices
+  have a 2 px gap, the ranked bar chart uses one ink colour with names on the axis, and every chart has its numbers
+  in a table or list on the page. Chart axes and tooltips format paise for display only.
+- Empty states (no expenses, or filters match nothing) replace the charts with a plain message and the next action.
+
+## 20. CSV export (FR-46)
+
+`GET /groups/:id/export?<history filters>` (route handler; active members only, 404 otherwise, 401 signed out).
+It uses the same filters as the history screen. Columns: Description, Date, Category, Total amount (INR), Paid by,
+Participants, one "Share: <name>" column per person who appears (duplicate names get their username), Split method,
+Personal (Yes/No; only the viewer's own personal rows can appear). Amounts are rupees with exactly 2 decimals built
+from integer paise. Safety: cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'`; fields with commas,
+quotes or newlines are quoted with doubled quotes; CRLF line endings; UTF-8 with a BOM so Excel reads the rupee sign and
+Indic text; `Content-Disposition: attachment` with an ASCII-only file name; `Cache-Control: private, no-store`.
+Capped at 20,000 rows (fetched 1,000 at a time).
+
+## 21. Not-found and error pages
+
+`not-found.tsx` (also for groups or expenses the viewer cannot read, so existence is not leaked), `error.tsx`
+(route-level boundary: Try again / Back to Groups, shows only the digest, never the message) and `global-error.tsx`
+(replaces the root layout, inline styles). All use the cream theme and link back to Groups.

@@ -25,6 +25,11 @@ supabase link --project-ref <your-project-ref>
 supabase db push
 ```
 
+Already ran the first three? Run only the new ones, in order: `20261201000300_personal_expenses.sql`,
+`20261201000400_expense_history.sql`, `20261201000500_analytics.sql` (they only add and replace objects and never
+edit earlier ones). Without them the app's expense screens will error, because the code now relies on
+`is_personal`, `search_expenses`, `my_trip_spend`, `group_analytics` and `my_analytics`.
+
 Verify in **Table Editor** that every table shows "RLS enabled".
 
 ## 3. Configure authentication
