@@ -4,6 +4,14 @@ import { env } from "@/lib/env";
 import { proxyDecision } from "@/lib/proxy-decision";
 import { getSessionUser } from "@/lib/supabase/session";
 import { codeRedirectTarget } from "@/lib/auth-code-redirect";
+import { INVITE_COOKIE, inviteCookieOptions } from "@/lib/invite";
+import type { InviteCookieAction } from "@/lib/proxy-decision";
+
+function applyInviteCookie(res: NextResponse, action: InviteCookieAction | undefined) {
+  if (!action) return;
+  if ("set" in action) res.cookies.set(INVITE_COOKIE, action.set, inviteCookieOptions(process.env.NODE_ENV === "production"));
+  else res.cookies.set(INVITE_COOKIE, "", { ...inviteCookieOptions(process.env.NODE_ENV === "production"), maxAge: 0 });
+}
 
 /** Refresh the session cookie and redirect unauthenticated users away from app routes. */
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
@@ -26,13 +34,19 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // Verified from the JWT (locally, with asymmetric signing keys); also refreshes a token that is about to expire.
   const user = await getSessionUser(supabase);
   const { pathname, search } = request.nextUrl;
-  const decision = proxyDecision({ pathname, search, signedIn: !!user });
-  if (decision.kind === "next") return response;
+  const decision = proxyDecision({ pathname, search, signedIn: !!user, inviteCookie: request.cookies.get(INVITE_COOKIE)?.value ?? null,
+    prefetch: request.headers.has("next-router-prefetch") || request.headers.get("purpose") === "prefetch",
+  });
+  if (decision.kind === "next") {
+    applyInviteCookie(response, decision.inviteCookie);
+    return response;
+  }
 
   const url = request.nextUrl.clone();
   url.pathname = decision.to;
   url.search = decision.query ? `?${new URLSearchParams(decision.query).toString()}` : "";
   const res = NextResponse.redirect(url);
   for (const c of response.cookies.getAll()) res.cookies.set(c);
+  applyInviteCookie(res, decision.inviteCookie);
   return res;
 }
