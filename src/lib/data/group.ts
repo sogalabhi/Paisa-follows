@@ -54,7 +54,7 @@ export async function loadGroup(supabase: SupabaseClient, groupId: string, viewe
   const [grp, bal, mem, exp, expCount, set, trip] = await Promise.all([
     supabase.from("groups").select("*").eq("id", groupId).maybeSingle<GroupRow>(),
     supabase.rpc("group_balances", { p_group_id: groupId }),
-    supabase.from("group_members").select("user_id, profiles(full_name, username, avatar_url)").eq("group_id", groupId),
+    supabase.from("group_members").select("user_id, profiles!group_members_user_id_fkey(full_name, username, avatar_url)").eq("group_id", groupId),
     supabase.from("expenses").select("*").eq("group_id", groupId).is("deleted_at", null)
       .order("expense_date", { ascending: false }).order("created_at", { ascending: false }).limit(RECENT_CAP),
     supabase.from("expenses").select("id", { count: "exact", head: true }).eq("group_id", groupId).is("deleted_at", null).eq("is_personal", false),

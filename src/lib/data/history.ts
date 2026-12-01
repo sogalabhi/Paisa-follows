@@ -63,7 +63,7 @@ export interface PersonOption { userId: string; name: string }
 /** People I share an active group with (for the member filter on the overall analytics screen). */
 export async function loadCoMembers(supabase: SupabaseClient, groupId: string | null, viewerId: string): Promise<PersonOption[]> {
   // With no group, row-level security already limits group_members to groups I am an active member of.
-  let q = supabase.from("group_members").select("user_id, profiles(full_name)").eq("status", "active");
+  let q = supabase.from("group_members").select("user_id, profiles!group_members_user_id_fkey(full_name)").eq("status", "active");
   if (groupId) q = q.eq("group_id", groupId);
   const { data } = await q;
   const seen = new Map<string, string>();
