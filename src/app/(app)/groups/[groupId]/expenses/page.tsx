@@ -9,8 +9,10 @@ import type { RawParams } from "@/lib/history/params";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { BackLink } from "@/components/ui/page-header";
 import { Money } from "@/components/ui/money";
+import { buttonVariants } from "@/components/ui/button";
 import { ExpenseList } from "@/components/app/expense-list";
 import { HistoryFiltersForm } from "@/components/app/history-filters";
+import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "All expenses" };
 
@@ -32,6 +34,7 @@ export default async function ExpenseHistory({
     const qs = historyQuery({ ...filters, page: p }, { page: true });
     return `/groups/${groupId}/expenses${qs ? `?${qs}` : ""}`;
   };
+  const exportQs = historyQuery(filters);
   const members = bundle.members.map((m) => ({ userId: m.userId, name: m.status === "removed" ? `${m.fullName} (left)` : m.fullName }));
 
   // a page past the end (stale link) shows the last page instead of an empty list
@@ -49,6 +52,8 @@ export default async function ExpenseHistory({
           {active > 0 ? " match" : ""}
           {result.total > 0 ? <> · <Money paise={result.sharedPaise} /> shared</> : null}
         </p>
+        <Link href={`/groups/${groupId}/export${exportQs ? `?${exportQs}` : ""}`} prefetch={false}
+          className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}>Export CSV</Link>
       </div>
 
       <ExpenseList
