@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
@@ -6,9 +7,20 @@ import { uuidSchema } from "@/lib/validation/schemas";
 import { BackLink, SectionTitle } from "@/components/ui/page-header";
 import { GroupForm } from "@/components/app/group-form";
 import { AddMember, MemberActions } from "@/components/app/member-tools";
+import { InviteLink } from "@/components/app/invite-link";
+import { InviteSkel } from "@/components/app/skeletons";
+import { loadGroupInvite } from "@/lib/data/invite";
 import { Avatar } from "@/components/ui/avatar";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const metadata: Metadata = { title: "Group settings" };
+
+/** Admins only. Streams in on its own, so the rest of the page isn't held up by it. */
+async function InviteSection({ supabase, groupId, groupName }: { supabase: SupabaseClient; groupId: string; groupName: string }) {
+  const invite = await loadGroupInvite(supabase, groupId);
+  if (!invite) return <p role="alert" className="text-sm text-owe">We couldn&apos;t load the invite link. Please refresh.</p>;
+  return <InviteLink groupId={groupId} groupName={groupName} initial={invite} />;
+}
 
 export default async function GroupSettings({ params }: { params: Promise<{ groupId: string }> }) {
   const { groupId } = await params;
@@ -68,9 +80,15 @@ export default async function GroupSettings({ params }: { params: Promise<{ grou
       ) : null}
 
       {viewerIsAdmin ? (
-        <div className="mt-8">
-          <AddMember groupId={groupId} />
-        </div>
+        <>
+          <SectionTitle>Invite link</SectionTitle>
+          <Suspense fallback={<InviteSkel />}>
+            <InviteSection supabase={supabase} groupId={groupId} groupName={group.name} />
+          </Suspense>
+          <div className="mt-8">
+            <AddMember groupId={groupId} />
+          </div>
+        </>
       ) : null}
     </div>
   );

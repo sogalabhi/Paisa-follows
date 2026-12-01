@@ -216,6 +216,22 @@ export function SettleSkeleton() {
   );
 }
 
+/** Invite link block in group settings: help text, link field, two buttons, the on/off row and "Reset link". */
+export function InviteSkel() {
+  return (
+    <div>
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="mt-1.5 h-4 w-2/3" />
+      <Skeleton className="mt-3 h-11 w-full" />
+      <div className="mt-3 flex gap-3"><ButtonSkel className="flex-1" /><ButtonSkel className="flex-1" /></div>
+      <div className="mt-4 flex h-[69px] items-center justify-between border-y border-border">
+        <div className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-3.5 w-52" /></div>
+        <Skeleton className="h-7 w-12 rounded-full" />
+      </div>
+    </div>
+  );
+}
+
 export function SettingsSkeleton() {
   return (
     <SkeletonPage className="max-w-md">
@@ -227,6 +243,8 @@ export function SettingsSkeleton() {
       </div>
       <SectionTitleSkel />
       <ListSkel rows={3} avatar />
+      <SectionTitleSkel />
+      <InviteSkel />
     </SkeletonPage>
   );
 }
