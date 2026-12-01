@@ -150,3 +150,16 @@ describe("buildExpenseSplits", () => {
     expect(buildExpenseSplits({ amount: "10", method: "equal", participants: [{ userId: U1 }, { userId: U1 }] })).toMatchObject({ ok: false });
   });
 });
+
+import { formatDate, todayIST } from "@/lib/format";
+describe("format helpers", () => {
+  it("formatDate has no timezone shift", () => {
+    expect(formatDate("2026-11-30")).toBe("30 Nov 2026");
+    expect(formatDate("2026-01-05")).toBe("5 Jan 2026");
+    expect(formatDate("garbage")).toBe("garbage");
+  });
+  it("todayIST uses India time", () => {
+    expect(todayIST(new Date("2026-12-01T20:00:00Z"))).toBe("2026-12-02"); // 01:30 IST next day
+    expect(todayIST(new Date("2026-12-01T10:00:00Z"))).toBe("2026-12-01");
+  });
+});

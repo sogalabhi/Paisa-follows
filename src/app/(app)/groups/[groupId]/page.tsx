@@ -9,6 +9,7 @@ import { BackLink, SectionTitle } from "@/components/ui/page-header";
 import { Money, toneOf } from "@/components/ui/money";
 import { Avatar } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
+import { ExpenseList } from "@/components/app/expense-list";
 import { cn } from "@/lib/cn";
 
 
@@ -55,6 +56,15 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
           <div><dt className="text-muted">Expenses</dt><dd className="money">{bundle.expenseCount}</dd></div>
         </dl>
       </section>
+
+      <div className="flex gap-3 py-5">
+        {group.status === "active" ? (
+          <Link href={`/groups/${groupId}/expenses/new`} className={cn(buttonVariants(), "flex-1 md:flex-none")}>Add expense</Link>
+        ) : null}
+      </div>
+
+      <SectionTitle>Expenses</SectionTitle>
+      <ExpenseList bundle={bundle} viewerId={user.id} />
 
       <SectionTitle>Members and balances</SectionTitle>
       <ul className="divide-y divide-border border-y border-border">
