@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+/* Paisa Follows design tokens. Only these colors are used anywhere. */
+:root {
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --surface-alt: #fbfaf7;
+  --text: #1c1c1a;
+  --muted: #6b6b66;
+  --border: #e2ded6;
+  --owe: #b3412e;
+  --owed: #3f7a4a;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-owe: var(--owe);
+  --color-owed: var(--owed);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+}
+
+html {
+  background: var(--bg);
+  color-scheme: light;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Two weights only: 400 and 600. */
+strong,
+b,
+h1,
+h2,
+h3,
+th {
+  font-weight: 600;
+}
+
+/* Every money amount uses this class. */
+.money {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Sheets and toasts: 150ms fade/slide only. */
+@keyframes pf-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pf-slide-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pf-fade-in { animation: pf-fade-in 150ms ease-out both; }
+.pf-slide-up { animation: pf-slide-up 150ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
