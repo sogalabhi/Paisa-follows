@@ -65,7 +65,7 @@ export function ProfileForm({ initial, mode }: { initial: ProfileInput; mode: "o
         </Field>
       </fieldset>
       {formError ? <p role="alert" className="text-sm text-owe">{formError}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" loading={pending} loadingLabel={mode === "onboarding" ? "Continuing…" : "Saving…"}>
         {mode === "onboarding" ? "Continue" : "Save changes"}
       </Button>
     </form>

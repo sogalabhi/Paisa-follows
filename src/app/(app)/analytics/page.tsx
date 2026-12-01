@@ -11,6 +11,7 @@ import { formatDate } from "@/lib/format";
 import { logServerError } from "@/lib/errors";
 import { buttonVariants } from "@/components/ui/button";
 import { AnalyticsFiltersForm } from "@/components/app/analytics-filters";
+import { PagerLink, PendingNav, PendingResults } from "@/components/app/pending-nav";
 import { AnalyticsView } from "@/components/app/analytics-view";
 import { cn } from "@/lib/cn";
 
@@ -31,12 +32,13 @@ export default async function OverallAnalytics({ searchParams }: { searchParams:
   const active = analyticsActiveCount(safe) > 0;
 
   return (
-    <div>
+    <PendingNav>
       <h1 className="mb-1 text-2xl font-semibold">Analytics</h1>
       <p className="mb-5 text-sm text-muted">
         Your spending across groups: your share of shared expenses plus your personal expenses. Only you can see this page.
       </p>
       <AnalyticsFiltersForm action="/analytics" filters={safe} members={people} groups={groups} memberLabel="Spent with" />
+      <PendingResults>
       <AnalyticsView
         totalLabel="Your spending"
         totalPaise={data.total_paise}
@@ -61,12 +63,13 @@ export default async function OverallAnalytics({ searchParams }: { searchParams:
               {active ? "Try a wider date range or clear a filter." : "Add expenses in a group and your spending shows up here."}
             </p>
             <div className="mt-4">
-              {active ? <Link href="/analytics" className="text-sm underline">Clear filters</Link>
+              {active ? <PagerLink href="/analytics" className="text-sm underline">Clear filters</PagerLink>
                 : <Link href="/" className={cn(buttonVariants())}>Go to Groups</Link>}
             </div>
           </>
         }
       />
-    </div>
+      </PendingResults>
+    </PendingNav>
   );
 }

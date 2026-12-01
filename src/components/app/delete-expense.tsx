@@ -18,7 +18,7 @@ export function DeleteExpense({ groupId, expenseId, description }: { groupId: st
         description={`"${description}" will be removed and everyone's balances will update.`}>
         <div className="flex gap-3">
           <Button variant="secondary" className="flex-1" onClick={() => setOpen(false)}>Keep it</Button>
-          <Button variant="danger" className="flex-1" disabled={pending}
+          <Button variant="danger" className="flex-1" loading={pending} loadingLabel="Deleting…"
             onClick={() => start(async () => {
               const res = await deleteExpense(groupId, expenseId);
               if (!res.ok) toast(res.message, "error");

@@ -219,7 +219,7 @@ export function ExpenseForm({
       )}
 
       {formError ? <p role="alert" className="text-sm text-owe">{formError}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>{expenseId ? "Save changes" : "Add expense"}</Button>
+      <Button type="submit" className="w-full" loading={pending} loadingLabel={expenseId ? "Saving…" : "Adding…"}>{expenseId ? "Save changes" : "Add expense"}</Button>
     </form>
   );
 }

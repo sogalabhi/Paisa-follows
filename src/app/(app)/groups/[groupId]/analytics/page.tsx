@@ -12,6 +12,7 @@ import { formatDate } from "@/lib/format";
 import { BackLink } from "@/components/ui/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { AnalyticsFiltersForm } from "@/components/app/analytics-filters";
+import { PagerLink, PendingNav, PendingResults } from "@/components/app/pending-nav";
 import { AnalyticsView } from "@/components/app/analytics-view";
 import { cn } from "@/lib/cn";
 
@@ -34,11 +35,12 @@ export default async function GroupAnalytics({
   const base = `/groups/${groupId}/analytics`;
 
   return (
-    <div>
+    <PendingNav>
       <BackLink href={`/groups/${groupId}`} label={bundle.group.name} />
       <h1 className="mb-1 mt-2 text-2xl font-semibold">Analytics</h1>
       <p className="mb-5 text-sm text-muted">{bundle.group.name}. Shared expenses only: personal expenses are never part of group totals.</p>
       <AnalyticsFiltersForm action={base} filters={filters} members={members} />
+      <PendingResults>
       <AnalyticsView
         totalLabel="Total spend"
         totalPaise={data.total_paise}
@@ -60,7 +62,7 @@ export default async function GroupAnalytics({
               {active ? "Try a wider date range or clear a filter." : "Once expenses are added, you'll see where the money went."}
             </p>
             <div className="mt-4 flex gap-4">
-              {active ? <Link href={base} className="text-sm underline">Clear filters</Link> : null}
+              {active ? <PagerLink href={base} className="text-sm underline">Clear filters</PagerLink> : null}
               {!active && bundle.group.status === "active" ? (
                 <Link href={`/groups/${groupId}/expenses/new`} className={cn(buttonVariants())}>Add expense</Link>
               ) : null}
@@ -68,6 +70,7 @@ export default async function GroupAnalytics({
           </>
         }
       />
-    </div>
+      </PendingResults>
+    </PendingNav>
   );
 }

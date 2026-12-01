@@ -51,12 +51,12 @@ export function SettleRow(p: SettleRowProps) {
         p.payeeUpi ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="money rounded-sm border border-border bg-surface-alt px-2 py-1 text-sm">{p.payeeUpi}</span>
-            <Button size="sm" variant="secondary" onClick={async () => {
+            <Button size="sm" variant="secondary" className="min-w-24" onClick={async () => {
               const ok = await copyText(p.payeeUpi as string);
               if (ok) { setCopied(true); toast("UPI ID copied."); window.setTimeout(() => setCopied(false), 2000); }
               else toast("Couldn't copy. Select the UPI ID and copy it manually.", "error");
             }}>
-              {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} Copy
+              {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {copied ? "Copied" : "Copy"}
             </Button>
             {upiLink ? <a href={upiLink} className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}>Pay via UPI</a> : null}
           </div>
@@ -73,7 +73,7 @@ export function SettleRow(p: SettleRowProps) {
             description={`This records that ${p.fromName === "You" ? "you" : p.fromName} paid ${p.toName} ${formatPaise(p.amountPaise)}. It updates everyone's balances.`}>
             <div className="flex gap-3">
               <Button variant="secondary" className="flex-1" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button className="flex-1" disabled={pending} onClick={() => start(async () => {
+              <Button className="flex-1" loading={pending} loadingLabel="Recording…" onClick={() => start(async () => {
                 const res = await recordSettlement({ groupId: p.groupId, paidBy: p.fromId, paidTo: p.toId, amountPaise: p.amountPaise });
                 if (!res.ok) toast(res.message, "error");
                 else { toast(res.message ?? "Recorded."); router.refresh(); }

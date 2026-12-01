@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireOnboarded } from "@/lib/auth";
 import { loadGroup } from "@/lib/data/group";
@@ -9,10 +8,10 @@ import type { RawParams } from "@/lib/history/params";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { BackLink } from "@/components/ui/page-header";
 import { Money } from "@/components/ui/money";
-import { buttonVariants } from "@/components/ui/button";
 import { ExpenseList } from "@/components/app/expense-list";
 import { HistoryFiltersForm } from "@/components/app/history-filters";
-import { cn } from "@/lib/cn";
+import { PagerLink, PendingNav, PendingResults } from "@/components/app/pending-nav";
+import { ExportCsvButton } from "@/components/app/export-csv-button";
 
 export const metadata: Metadata = { title: "All expenses" };
 
@@ -41,19 +40,19 @@ export default async function ExpenseHistory({
   const rows = page === filters.page ? result.rows : (await searchExpenses(supabase, groupId, { ...filters, page })).rows;
 
   return (
-    <div>
+    <PendingNav>
       <BackLink href={`/groups/${groupId}`} label={bundle.group.name} />
       <h1 className="mb-4 mt-2 text-2xl font-semibold">All expenses</h1>
       <HistoryFiltersForm groupId={groupId} filters={filters} members={members} viewerId={user.id} />
 
+      <PendingResults>
       <div className="mt-5 flex items-end justify-between gap-3 border-b border-border pb-2">
         <p className="text-sm text-muted">
           {result.total} {result.total === 1 ? "expense" : "expenses"}
           {active > 0 ? " match" : ""}
           {result.total > 0 ? <> · <Money paise={result.sharedPaise} /> shared</> : null}
         </p>
-        <Link href={`/groups/${groupId}/export${exportQs ? `?${exportQs}` : ""}`} prefetch={false}
-          className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}>Export CSV</Link>
+        <ExportCsvButton href={`/groups/${groupId}/export${exportQs ? `?${exportQs}` : ""}`} />
       </div>
 
       <ExpenseList
@@ -64,18 +63,19 @@ export default async function ExpenseHistory({
             <p className="mt-1 text-sm text-muted">
               {active > 0 ? "Try removing a filter or widening the dates." : "Add the first one and it shows up here."}
             </p>
-            {active > 0 ? <Link href={`/groups/${groupId}/expenses`} className="mt-3 inline-block text-sm underline">Clear filters</Link> : null}
+            {active > 0 ? <PagerLink href={`/groups/${groupId}/expenses`} className="mt-3 inline-block text-sm underline">Clear filters</PagerLink> : null}
           </div>
         }
       />
 
       {pages > 1 ? (
         <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={link(page - 1)} className="underline">Previous</Link> : <span />}
+          {page > 1 ? <PagerLink href={link(page - 1)} className="underline">Previous</PagerLink> : <span />}
           <span className="text-muted">Page {page} of {pages}</span>
-          {page < pages ? <Link href={link(page + 1)} className="underline">Next</Link> : <span />}
+          {page < pages ? <PagerLink href={link(page + 1)} className="underline">Next</PagerLink> : <span />}
         </nav>
       ) : null}
-    </div>
+      </PendingResults>
+    </PendingNav>
   );
 }

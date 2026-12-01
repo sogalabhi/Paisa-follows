@@ -16,7 +16,7 @@ export function LoginForm({ next }: { next: string }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"google" | "email" | "resend" | null>(null);
   const [wait, setWait] = useState(0);
 
   const callback = `${env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=${encodeURIComponent(next)}`;
@@ -28,21 +28,21 @@ export function LoginForm({ next }: { next: string }) {
   }, [wait]);
 
   async function google() {
-    setBusy(true);
+    setBusy("google");
     const { error: e } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: callback } });
     if (e) {
-      setBusy(false);
+      setBusy(null);
       toast(toAuthMessage(e), "error");
     }
   }
 
-  async function sendLink(address: string): Promise<boolean> {
-    setBusy(true);
+  async function sendLink(address: string, kind: "email" | "resend"): Promise<boolean> {
+    setBusy(kind);
     const { error: e } = await createClient().auth.signInWithOtp({
       email: address,
       options: { emailRedirectTo: callback, shouldCreateUser: true },
     });
-    setBusy(false);
+    setBusy(null);
     if (e) {
       toast(toAuthMessage(e), "error");
       return false;
@@ -56,7 +56,7 @@ export function LoginForm({ next }: { next: string }) {
     const parsed = emailSchema.safeParse(email);
     if (!parsed.success) return setError(parsed.error.issues[0].message);
     setError(undefined);
-    if (await sendLink(parsed.data)) {
+    if (await sendLink(parsed.data, "email")) {
       setEmail(parsed.data);
       setSent(true);
     }
@@ -64,12 +64,12 @@ export function LoginForm({ next }: { next: string }) {
 
   async function resend() {
     if (wait > 0 || busy) return;
-    if (await sendLink(email)) toast("Sent a new link.", "info");
+    if (await sendLink(email, "resend")) toast("Sent a new link.", "info");
   }
 
   return (
     <div className="mt-8 space-y-6">
-      <Button variant="secondary" className="w-full" onClick={google} disabled={busy}>
+      <Button variant="secondary" className="w-full" onClick={google} disabled={busy !== null} loading={busy === "google"} loadingLabel="Opening Google…">
         Continue with Google
       </Button>
       <div className="flex items-center gap-3 text-sm text-muted" aria-hidden>
@@ -81,7 +81,7 @@ export function LoginForm({ next }: { next: string }) {
             <Input id="email" type="email" inputMode="email" autoComplete="email" value={email}
               onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" aria-invalid={!!error} aria-describedby={error ? "email-error" : undefined} />
           </Field>
-          <Button type="submit" className="w-full" disabled={busy}>Email me a link</Button>
+          <Button type="submit" className="w-full" disabled={busy !== null} loading={busy === "email"} loadingLabel="Sending link…">Email me a link</Button>
         </form>
       ) : (
         <div className="space-y-4" role="status">
@@ -89,7 +89,7 @@ export function LoginForm({ next }: { next: string }) {
           <p className="text-muted">
             We sent a sign-in link to <span className="break-all text-text">{email}</span>. Open it on this phone/browser to sign in.
           </p>
-          <Button variant="secondary" className="w-full" onClick={resend} disabled={busy || wait > 0}>
+          <Button variant="secondary" className="w-full" onClick={resend} disabled={busy !== null || wait > 0} loading={busy === "resend"} loadingLabel="Sending link…">
             {wait > 0 ? `Resend link in ${wait}s` : "Resend link"}
           </Button>
           <Button variant="ghost" className="w-full" onClick={() => { setSent(false); setError(undefined); setWait(0); }}>

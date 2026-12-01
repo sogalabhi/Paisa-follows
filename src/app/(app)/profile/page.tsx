@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireOnboarded } from "@/lib/auth";
 import { ProfileForm } from "@/components/app/profile-form";
-import { Button } from "@/components/ui/button";
+import { SignOutForm } from "@/components/app/sign-out-button";
 import { Avatar } from "@/components/ui/avatar";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -22,9 +22,7 @@ export default async function ProfilePage() {
         mode="edit"
         initial={{ fullName: profile.full_name ?? "", username: profile.username ?? "", upiId: pay?.upi_id ?? "", phone: pay?.phone ?? "" }}
       />
-      <form action="/auth/signout" method="post" className="mt-10 border-t border-border pt-6">
-        <Button type="submit" variant="secondary" className="w-full">Sign out</Button>
-      </form>
+      <SignOutForm />
     </div>
   );
 }

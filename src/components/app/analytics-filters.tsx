@@ -1,6 +1,5 @@
-import Link from "next/link";
+import { FilterForm, FilterSubmit, PagerLink } from "@/components/app/pending-nav";
 import { Input, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
 import { CATEGORY_LABELS, EXPENSE_CATEGORIES } from "@/lib/validation/schemas";
 import { analyticsActiveCount, type AnalyticsFilters } from "@/lib/analytics/filters";
 
@@ -17,7 +16,7 @@ export function AnalyticsFiltersForm({
 }) {
   const n = analyticsActiveCount(f);
   return (
-    <form method="get" action={action} className="space-y-3">
+    <FilterForm action={action} className="space-y-3">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div>
           <label htmlFor="from" className={label}>From</label>
@@ -52,9 +51,9 @@ export function AnalyticsFiltersForm({
         ) : null}
       </div>
       <div className="flex items-center gap-4">
-        <Button type="submit">Apply</Button>
-        {n > 0 ? <Link href={action} className="text-sm underline">Clear</Link> : null}
+        <FilterSubmit loadingLabel="Applying…">Apply</FilterSubmit>
+        {n > 0 ? <PagerLink href={action} className="text-sm underline">Clear</PagerLink> : null}
       </div>
-    </form>
+    </FilterForm>
   );
 }

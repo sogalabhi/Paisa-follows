@@ -66,7 +66,7 @@ export function GroupForm({ initial, groupId }: { initial: GroupInput; groupId?:
       ) : null}
       <p className="text-sm text-muted">Currency: Indian rupees (₹)</p>
       {formError ? <p role="alert" className="text-sm text-owe">{formError}</p> : null}
-      <Button type="submit" className="w-full md:w-auto" disabled={pending}>{groupId ? "Save changes" : "Create group"}</Button>
+      <Button type="submit" className="w-full md:w-auto" loading={pending} loadingLabel={groupId ? "Saving…" : "Creating…"}>{groupId ? "Save changes" : "Create group"}</Button>
     </form>
   );
 }

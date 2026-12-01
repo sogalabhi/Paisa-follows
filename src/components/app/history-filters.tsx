@@ -1,6 +1,5 @@
-import Link from "next/link";
+import { FilterForm, FilterSubmit, PagerLink } from "@/components/app/pending-nav";
 import { Input, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
 import { SORT_LABELS, HISTORY_SORTS, activeFilterCount, type HistoryFilters } from "@/lib/history/filters";
 import { CATEGORY_LABELS, EXPENSE_CATEGORIES, SPLIT_METHODS, SPLIT_METHOD_LABELS } from "@/lib/validation/schemas";
 import { paiseToInput } from "@/lib/money";
@@ -22,10 +21,10 @@ export function HistoryFiltersForm({ groupId, filters: f, members, viewerId }: P
   const n = activeFilterCount(f);
   const person = (m: { userId: string; name: string }) => (m.userId === viewerId ? "You" : m.name);
   return (
-    <form method="get" action={`/groups/${groupId}/expenses`} className="space-y-3">
+    <FilterForm action={`/groups/${groupId}/expenses`} className="space-y-3">
       <div className="flex gap-2">
         <Input type="search" name="q" defaultValue={f.q ?? ""} placeholder="Search descriptions" maxLength={100} aria-label="Search descriptions" />
-        <Button type="submit" variant="secondary" className="shrink-0">Search</Button>
+        <FilterSubmit variant="secondary" className="shrink-0" loadingLabel="Searching…">Search</FilterSubmit>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -95,11 +94,11 @@ export function HistoryFiltersForm({ groupId, filters: f, members, viewerId }: P
       </details>
 
       <div className="flex items-center gap-4">
-        <Button type="submit">Apply</Button>
+        <FilterSubmit loadingLabel="Applying…">Apply</FilterSubmit>
         {n > 0 || f.sort !== "newest" ? (
-          <Link href={`/groups/${groupId}/expenses`} className="text-sm underline">Clear</Link>
+          <PagerLink href={`/groups/${groupId}/expenses`} className="text-sm underline">Clear</PagerLink>
         ) : null}
       </div>
-    </form>
+    </FilterForm>
   );
 }
