@@ -7,7 +7,6 @@ const emptyToUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ?
 export const uuidSchema = z.uuid({ message: "Invalid id" });
 
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email({ message: "Enter a valid email address." }));
-export const otpSchema = z.string().trim().regex(/^\d{6,10}$/, "Enter the code from your email.");
 
 export const usernameSchema = z
   .string()

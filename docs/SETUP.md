@@ -31,14 +31,17 @@ Verify in **Table Editor** that every table shows "RLS enabled".
 
 **Site URL and redirect URLs** (Authentication > URL Configuration):
 - Site URL: `http://localhost:3000` while developing (change to your Vercel URL later).
-- Redirect URLs (add all):
-  - `http://localhost:3000/auth/callback`
-  - `https://<your-app>.vercel.app/auth/callback`
-  - your custom domain's `/auth/callback` if you add one
+- Redirect URLs (add all, with the wildcard so `?next=` paths work):
+  - `http://localhost:3000/**`
+  - `https://<your-app>.vercel.app/**` (your production URL)
+  - `https://*-<your-team>.vercel.app/**` if you want preview deployments to sign in
+  - your custom domain with `/**` if you add one
 
-**Email** (Authentication > Providers > Email): enable. For the 6-digit code option, edit
-Authentication > Email Templates > "Magic Link" and include `{{ .Token }}` in the body next to the
-`{{ .ConfirmationURL }}` link. Supabase's built-in mailer is rate limited (a few emails per hour);
+**Email** (Authentication > Providers > Email): enable. Email sign-in is magic-link only: the default
+"Magic Link" template (with `{{ .ConfirmationURL }}`) is all you need, there is no code to type. The link
+must be opened in the same browser that asked for it (the sign-in uses PKCE); if it is opened elsewhere,
+expired or already used, `/login` shows "That sign-in link didn't work". The app disables "Resend link"
+for 60 seconds after each send. Supabase's built-in mailer is rate limited (a few emails per hour);
 configure custom SMTP before real use.
 
 **Google OAuth**:
@@ -77,13 +80,13 @@ npm run build
    in production and `https://$VERCEL_URL` in previews (leave "Automatically expose System Environment
    Variables" on in Project Settings > Environment Variables). Set it explicitly to override, for example when
    you use a custom domain. The value is resolved at build time, so redeploy after changing it.
-3. Deploy. Then add the production URL's `/auth/callback` to Supabase redirect URLs and set the
+3. Deploy. Then add `<production URL>/**` to Supabase redirect URLs and set the
    Supabase Site URL to the production URL.
 
 ## 7. Manual smoke test (real Supabase, not covered by automated tests)
 
 1. Sign in with Google; confirm you land on onboarding, then home.
-2. Sign in with email; confirm both link and code work.
+2. Sign in with email; confirm the link signs you in, that Resend is disabled for 60s, and that opening the link in a different browser shows the friendly error on /login.
 3. Create a group, add a second account via search, add an expense of each split type, check balances.
 4. On the second account, confirm the first user's UPI is visible only after sharing a group.
 5. Record a settlement from the settle-up screen; confirm suggestions update.

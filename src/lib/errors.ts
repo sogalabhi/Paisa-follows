@@ -71,7 +71,7 @@ export function toAuthMessage(error: unknown): string {
       return "Too many attempts. Please wait a minute and try again.";
     }
     if (e.code === "otp_expired" || e.code === "invalid_credentials" || e.code === "validation_failed") {
-      return "That code didn't work. Request a new one.";
+      return "That link didn't work. Request a new one.";
     }
   }
   return "We couldn't sign you in. Please try again.";

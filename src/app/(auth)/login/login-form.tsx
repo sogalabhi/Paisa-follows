@@ -1,24 +1,31 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { env } from "@/lib/env";
 import { toAuthMessage } from "@/lib/errors";
-import { emailSchema, otpSchema } from "@/lib/validation/schemas";
+import { emailSchema } from "@/lib/validation/schemas";
+
+/** Seconds before "Resend link" is enabled again (keeps us under Supabase's email rate limit). */
+const RESEND_SECONDS = 60;
 
 export function LoginForm({ next }: { next: string }) {
-  const router = useRouter();
   const { toast } = useToast();
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [stage, setStage] = useState<"email" | "code">("email");
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(0);
 
   const callback = `${env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=${encodeURIComponent(next)}`;
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
 
   async function google() {
     setBusy(true);
@@ -29,36 +36,35 @@ export function LoginForm({ next }: { next: string }) {
     }
   }
 
-  async function sendEmail(ev: React.FormEvent) {
+  async function sendLink(address: string): Promise<boolean> {
+    setBusy(true);
+    const { error: e } = await createClient().auth.signInWithOtp({
+      email: address,
+      options: { emailRedirectTo: callback, shouldCreateUser: true },
+    });
+    setBusy(false);
+    if (e) {
+      toast(toAuthMessage(e), "error");
+      return false;
+    }
+    setWait(RESEND_SECONDS);
+    return true;
+  }
+
+  async function onSubmit(ev: React.FormEvent) {
     ev.preventDefault();
     const parsed = emailSchema.safeParse(email);
     if (!parsed.success) return setError(parsed.error.issues[0].message);
     setError(undefined);
-    setBusy(true);
-    const { error: e } = await createClient().auth.signInWithOtp({
-      email: parsed.data,
-      options: { emailRedirectTo: callback, shouldCreateUser: true },
-    });
-    setBusy(false);
-    if (e) return toast(toAuthMessage(e), "error");
-    setEmail(parsed.data);
-    setStage("code");
-    toast("Check your email for a sign-in link and code.", "info");
+    if (await sendLink(parsed.data)) {
+      setEmail(parsed.data);
+      setSent(true);
+    }
   }
 
-  async function verify(ev: React.FormEvent) {
-    ev.preventDefault();
-    const parsed = otpSchema.safeParse(code);
-    if (!parsed.success) return setError(parsed.error.issues[0].message);
-    setError(undefined);
-    setBusy(true);
-    const { error: e } = await createClient().auth.verifyOtp({ email, token: parsed.data, type: "email" });
-    if (e) {
-      setBusy(false);
-      return toast(toAuthMessage(e), "error");
-    }
-    router.replace(next);
-    router.refresh();
+  async function resend() {
+    if (wait > 0 || busy) return;
+    if (await sendLink(email)) toast("Sent a new link.", "info");
   }
 
   return (
@@ -69,8 +75,8 @@ export function LoginForm({ next }: { next: string }) {
       <div className="flex items-center gap-3 text-sm text-muted" aria-hidden>
         <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
       </div>
-      {stage === "email" ? (
-        <form onSubmit={sendEmail} className="space-y-4" noValidate>
+      {!sent ? (
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <Field label="Email" htmlFor="email" error={error}>
             <Input id="email" type="email" inputMode="email" autoComplete="email" value={email}
               onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" aria-invalid={!!error} aria-describedby={error ? "email-error" : undefined} />
@@ -78,17 +84,18 @@ export function LoginForm({ next }: { next: string }) {
           <Button type="submit" className="w-full" disabled={busy}>Email me a link</Button>
         </form>
       ) : (
-        <form onSubmit={verify} className="space-y-4" noValidate>
-          <p className="text-sm text-muted">We sent a link to {email}. Open it on this device, or enter the code from the email.</p>
-          <Field label="Code" htmlFor="code" error={error}>
-            <Input id="code" inputMode="numeric" autoComplete="one-time-code" value={code}
-              onChange={(e) => setCode(e.target.value)} className="money" aria-invalid={!!error} aria-describedby={error ? "code-error" : undefined} />
-          </Field>
-          <Button type="submit" className="w-full" disabled={busy}>Sign in</Button>
-          <Button variant="ghost" className="w-full" onClick={() => { setStage("email"); setCode(""); setError(undefined); }}>
+        <div className="space-y-4" role="status">
+          <h2 className="text-lg font-semibold">Check your email</h2>
+          <p className="text-muted">
+            We sent a sign-in link to <span className="break-all text-text">{email}</span>. Open it on this phone/browser to sign in.
+          </p>
+          <Button variant="secondary" className="w-full" onClick={resend} disabled={busy || wait > 0}>
+            {wait > 0 ? `Resend link in ${wait}s` : "Resend link"}
+          </Button>
+          <Button variant="ghost" className="w-full" onClick={() => { setSent(false); setError(undefined); setWait(0); }}>
             Use a different email
           </Button>
-        </form>
+        </div>
       )}
     </div>
   );

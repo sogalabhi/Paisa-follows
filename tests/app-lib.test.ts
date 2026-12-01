@@ -77,7 +77,7 @@ describe("error mapping never leaks internals", () => {
     expect(toUserMessage({ message: "PF_SPLIT_SUM: splits (12345) do not add up to the amount (99999)", code: "P0001" })).not.toMatch(/12345|99999/);
   });
   it("auth messages are vague", () => {
-    expect(toAuthMessage({ code: "otp_expired", message: "Token has expired or is invalid" })).toBe("That code didn't work. Request a new one.");
+    expect(toAuthMessage({ code: "otp_expired", message: "Token has expired or is invalid" })).toBe("That link didn't work. Request a new one.");
     expect(toAuthMessage({ status: 429 })).toMatch(/Too many attempts/);
     expect(toAuthMessage(new Error("User not found in provider X"))).toBe("We couldn't sign you in. Please try again.");
   });

@@ -11,7 +11,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <h1 className="text-2xl font-semibold">Paisa Follows</h1>
       <p className="mt-2 text-muted">Split expenses with friends. Settle up over UPI. Free, no limits.</p>
       {sp.error ? (
-        <p role="alert" className="mt-6 text-sm text-owe">We couldn&apos;t sign you in. Please try again.</p>
+        <p role="alert" className="mt-6 text-sm text-owe">That sign-in link didn&apos;t work. It may have expired, already been used, or been opened in a different browser than the one you asked from. Request a new link below.</p>
       ) : null}
       <LoginForm next={safeNextPath(sp.next)} />
     </main>

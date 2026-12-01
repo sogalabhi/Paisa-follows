@@ -18,7 +18,7 @@ docs/                         LLD, setup guide
 supabase/migrations/          Timestamped SQL: schema, RLS, functions (single source of truth for the DB)
 src/
   app/                        Next.js App Router
-    (auth)/login/             Login page (Google + email code/link)
+    (auth)/login/             Login page (Google + email magic link)
     auth/callback/            Route handler: exchanges OAuth/magic-link code for a session
     auth/signout/             Route handler (POST): signs out
     onboarding/               First-login profile completion (name, username, optional UPI/phone)
@@ -354,8 +354,10 @@ member immediately loses access to the group and everything in it.
   starts with a single `/` (open-redirect guard).
 - Server code uses `supabase.auth.getUser()` (verified against the Auth server), never `getSession()`
   for authorisation decisions.
-- Email auth: `signInWithOtp` sends a link and/or a numeric code depending on the email template; the
-  login screen supports both (link lands on the callback; code is entered and verified with `verifyOtp`).
+- Email auth: magic link only. `signInWithOtp` sends the link; it lands on the callback, which exchanges the
+  PKCE code for a session (so it must be opened in the same browser). The login screen shows "Check your
+  email" with a Resend button (disabled for 60 s) and "Use a different email". There is no code entry and no
+  `verifyOtp`. `/login?error=auth` (expired, used, or different browser) shows a friendly explanation.
 
 ## 13. Environment variables
 
@@ -382,7 +384,7 @@ explicit checks. `.env*.local` is gitignored; `.env.example` is committed with p
 - Unexpected exceptions in rendering hit `error.tsx` boundaries with generic text; `not-found.tsx`
   is shown for groups the user cannot read (same page for "missing" and "forbidden" so existence is
   not leaked).
-- Auth failures show generic text ("That code did not work. Request a new one.").
+- Auth failures show generic text ("That link didn't work. Request a new one.").
 
 ## 15. UI design rules
 
