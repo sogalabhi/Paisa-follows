@@ -17,11 +17,8 @@ import {
 } from "@/lib/validation/schemas";
 import { cn } from "@/lib/cn";
 
-export interface FormMember { userId: string; name: string }
-export interface ExpenseFormInitial {
-  description: string; amount: string; paidBy: string; category: ExpenseCategory; date: string; notes: string;
-  method: SplitMethod; selected: Record<string, string>; // userId -> raw input value ("" for equal)
-}
+import type { ExpenseFormInitial, FormMember } from "@/lib/expenses/form-initial";
+export type { ExpenseFormInitial, FormMember } from "@/lib/expenses/form-initial";
 interface Scalars { description: string; amount: string; paidBy: string; category: ExpenseCategory; date: string; notes: string }
 
 function evenDefaults(method: SplitMethod, ids: string[], amount: string): Record<string, string> {
@@ -206,11 +203,4 @@ export function ExpenseForm({
       <Button type="submit" className="w-full" disabled={pending}>{expenseId ? "Save changes" : "Add expense"}</Button>
     </form>
   );
-}
-
-export function initialFor(members: FormMember[], currentUserId: string, today: string): ExpenseFormInitial {
-  return {
-    description: "", amount: "", paidBy: currentUserId, category: "food", date: today, notes: "", method: "equal",
-    selected: Object.fromEntries(members.map((m) => [m.userId, ""])),
-  };
 }

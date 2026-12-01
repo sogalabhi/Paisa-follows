@@ -5,7 +5,8 @@ import { loadGroup } from "@/lib/data/group";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { todayIST } from "@/lib/format";
 import { BackLink } from "@/components/ui/page-header";
-import { ExpenseForm, initialFor } from "@/components/app/expense-form";
+import { ExpenseForm } from "@/components/app/expense-form";
+import { initialFor } from "@/lib/expenses/form-initial";
 
 export const metadata: Metadata = { title: "Add expense" };
 
