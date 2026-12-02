@@ -1,4 +1,7 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
+import { env } from "@/lib/env";
+import { originFromHeaders } from "@/lib/request-origin";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
@@ -19,7 +22,9 @@ export const metadata: Metadata = { title: "Group settings" };
 async function InviteSection({ supabase, groupId, groupName }: { supabase: SupabaseClient; groupId: string; groupName: string }) {
   const invite = await loadGroupInvite(supabase, groupId);
   if (!invite) return <p role="alert" className="text-sm text-owe">We couldn&apos;t load the invite link. Please refresh.</p>;
-  return <InviteLink groupId={groupId} groupName={groupName} initial={invite} />;
+  const h = await headers();
+  const origin = originFromHeaders((n) => h.get(n), env.NEXT_PUBLIC_SITE_URL);
+  return <InviteLink groupId={groupId} groupName={groupName} initial={invite} origin={origin} />;
 }
 
 export default async function GroupSettings({ params }: { params: Promise<{ groupId: string }> }) {

@@ -4,15 +4,14 @@ import { Check, Copy, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { env } from "@/lib/env";
 import { inviteShareText, invitePath, whatsappShareUrl } from "@/lib/invite";
 import { resetInviteLink, setInviteEnabled } from "@/lib/actions/invites";
 import { cn } from "@/lib/cn";
 
 /** Group settings, admins only: the shareable link, copy / share, on-off switch and reset. */
 export function InviteLink({
-  groupId, groupName, initial,
-}: { groupId: string; groupName: string; initial: { token: string; enabled: boolean } }) {
+  groupId, groupName, initial, origin,
+}: { groupId: string; groupName: string; initial: { token: string; enabled: boolean }; origin: string }) {
   const { toast } = useToast();
   const [invite, setInvite] = useState(initial);
   const [pending, start] = useTransition();
@@ -21,7 +20,7 @@ export function InviteLink({
   const [copied, setCopied] = useState(false);
   const timer = useRef<number>(0);
 
-  const url = `${env.NEXT_PUBLIC_SITE_URL}${invitePath(invite.token)}`;
+  const url = `${origin}${invitePath(invite.token)}`;
   const off = !invite.enabled;
 
   async function copy() {
