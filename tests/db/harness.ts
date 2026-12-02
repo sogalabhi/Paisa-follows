@@ -2,6 +2,10 @@
  * PGlite harness: stubs Supabase's auth schema and roles, applies every migration in order,
  * and lets tests act as a given user (RLS applies because we SET ROLE authenticated).
  *
+ * Migrations are applied as a NON-superuser owner role, like Supabase's \`postgres\` role. A superuser owner hid a
+ * production bug (a deferred trigger firing as \`authenticated\` without rights on schema private), so the owner here
+ * only gets the privileges Supabase gives it.
+ *
  * Emulation limits: auth.users / auth.uid() are stubs; roles are plain NOLOGIN roles;
  * PostgREST (HTTP, JWT parsing, column-level API behaviour) is not involved.
  */
@@ -26,9 +30,16 @@ create function auth.uid() returns uuid language sql stable as $$
 $$;
 grant usage on schema auth to anon, authenticated;
 grant usage on schema public to anon, authenticated;
+-- Owner of everything the migrations create: not a superuser (Supabase's postgres role isn't either).
+create role app_owner nologin nosuperuser;
+grant create, usage on schema public to app_owner;
+do $$ begin execute format('grant create on database %I to app_owner', current_database()); end $$;
+grant usage on schema auth to app_owner;
+grant select, references, trigger on auth.users to app_owner;
+grant execute on function auth.uid() to app_owner;
 -- Supabase default privileges: new public objects are granted to API roles. Mimic them.
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on functions to anon, authenticated, public;
+alter default privileges for role app_owner in schema public grant all on tables to anon, authenticated;
+alter default privileges for role app_owner in schema public grant all on functions to anon, authenticated, public;
 `;
 
 export type Row = Record<string, unknown>;
@@ -41,7 +52,9 @@ export class TestDb {
     const db = new PGlite({ parsers: { 20: (v: string) => v } });
     await db.exec(AUTH_STUB);
     const files = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+    await db.exec("set role app_owner;");
     for (const f of files) await db.exec(fs.readFileSync(path.join(MIGRATIONS, f), "utf8"));
+    await db.exec("reset role;");
     return new TestDb(db);
   }
 
