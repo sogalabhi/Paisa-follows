@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
-import { env } from "@/lib/env";
 import { toAuthMessage } from "@/lib/errors";
 import { emailSchema } from "@/lib/validation/schemas";
 
@@ -19,7 +18,9 @@ export function LoginForm({ next }: { next: string }) {
   const [busy, setBusy] = useState<"google" | "email" | "resend" | null>(null);
   const [wait, setWait] = useState(0);
 
-  const callback = `${env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=${encodeURIComponent(next)}`;
+  // Use the origin the person is actually on, not NEXT_PUBLIC_SITE_URL: if that env var points at a
+  // protected Vercel team URL, sign-in would land friends on Vercel's "Request access" page.
+  const callback = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -29,7 +30,7 @@ export function LoginForm({ next }: { next: string }) {
 
   async function google() {
     setBusy("google");
-    const { error: e } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: callback } });
+    const { error: e } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: callback() } });
     if (e) {
       setBusy(null);
       toast(toAuthMessage(e), "error");
@@ -40,7 +41,7 @@ export function LoginForm({ next }: { next: string }) {
     setBusy(kind);
     const { error: e } = await createClient().auth.signInWithOtp({
       email: address,
-      options: { emailRedirectTo: callback, shouldCreateUser: true },
+      options: { emailRedirectTo: callback(), shouldCreateUser: true },
     });
     setBusy(null);
     if (e) {
